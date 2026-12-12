@@ -389,6 +389,26 @@ Intel's Windows driver is where most freezes come from (driver exclusive mode, t
 
 ---
 
+## Vulkan board visual sweep
+
+Start with the same checksum-verified checkpoint and runtime in two isolated replay directories.
+Use `tools/dev/prepare-replay.ps1 -ShareBinaries -AtWorkRoot`, select `renderer=opengl` or
+`renderer=vulkan` in the replay's INI, then pass that replay to `tools/dev/run.ps1 -GameDir`.
+Match resolution, display and game settings. Keep diagnostic and experimental Vulkan switches
+off for this baseline. The preparation script gives each replay its own working save. Placing
+the replay directly under `_work` lets Vulkan find the checkout's live shader translator.
+Confirm the translator started before interpreting blank or missing graphics in a cold replay.
+
+Confirm the intended board archive, intro, HUD and a playable turn. Capture the same gameplay
+landmark, even if the rendering and animation take different amounts of time. Compare board
+surfaces, characters, water, shadows, crowd, UI and the board's main effect when visible. Mark
+anything outside the capture's scope as pending. Record exits, any skipped draws or validation
+errors, and the playability impact of each visible difference. Add evidence to the board matrix
+in the port notes. A separate run with Vulkan validation can exercise the same route.
+
+For packaged hardware checks, record the GPU, driver, package revision and cache state. Verify
+first boot and a gameplay landmark before investigating how long either one takes.
+
 ## Background capture and replay cleanup
 
 Run a replay without `-ShotList`. Confirm that it produces no automatic screenshots with the default

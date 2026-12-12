@@ -120,7 +120,7 @@ Evidence within open milestones is recorded separately from the weighted score.
 
 | Open milestone | Verified so far | Still required |
 | --- | --- | --- |
-| Seven-board visual sweep | Raceway checkpoints and Galleria turn one have Vulkan replay evidence | Compare effects and playable turns across all seven boards with matching OpenGL captures |
+| Seven-board visual sweep | The board matrix records existing Galleria and Raceway evidence and the new Mega Wiggler paired route | Cover the remaining boards and confirm first-visit scenery and board-specific effects |
 | First-run setup | Packaged setup prepared Raceway, Galleria and Lumber Tumble from local archives. Galleria reached the first-turn prompt and Lumber Tumble reached Free Play results with fewer entry misses. The clean packaged install booted on Vulkan | Repeat clean setup and cache reset across supported routes and hardware and address Galleria's first large hitch |
 | NVIDIA validation | No errors logged in Galleria entry, Raceway turn five, and Lumber Tumble through results on RTX 4060 Ti | Extend the suite to other representative routes, close reproducible errors, and verify normal play |
 
@@ -186,20 +186,26 @@ where OpenGL fails to complete the route. Record the evidence and owner agreemen
 
 ### 6.2 Iteration order
 
-1. **Finish the Raceway investigation.** Focused traces identified the recurring thread that releases the
-   early wait and found later work in game CPU code and Vulkan texture staging. Follow the worker back to its
-   loading work and narrow the game CPU hotspots. Compare targeted changes with repeatable diagnostics-off
-   runs and verify another board and Minigame Bay (port notes, bugs 49–50).
-2. **Broaden scene coverage.** Match Vulkan and OpenGL at the same gameplay landmarks, investigate the
-   Raceway crowd and the descriptor-array and cube-view warnings, and check movie pacing before the full
-   party and minigame sweep.
-3. **Exercise AMD early.** Use the same repeatable NVIDIA routes on the Legion Go and a discrete Radeon as
-   hardware is available. Keep scene and performance work moving while waiting for hardware.
-4. **Make first run self-contained.** Use the tracked shader gaps and the Galleria cache comparison to
-   guide preparation of shaders, textures and pipelines from the player's install. Check Minigame Bay's
-   first-use pause and Galleria's first-turn scenery, and finish GPU coverage and compatibility.
-5. **Run a packaged preview on the release hardware matrix.** Install, update, fallback and rollback passed
-   on RTX 4060 Ti. Repeat representative checks on supported hardware before owner sign-off.
+1. **Make every board playable and visually sound.** Sweep all seven boards with paired Vulkan
+   and OpenGL runs from the same saves and settings. Check entry, a playable turn and the main
+   board effects. Fix crashes, progression or save failures, and conspicuous rendering defects.
+   Track board-level evidence in the [port notes](JAMBOREE_PORT.md#9-board-coverage).
+2. **Verify the rest of ordinary play.** Finish a full party through results with a save and
+   resume, expand Free Play and offline mode coverage, and check input, movie/audio timing and
+   common settings. Triage issues by their effect on players.
+3. **Exercise packaged builds on the release hardware.** Start as hardware becomes available
+   during the gameplay sweep. Use the same routes on NVIDIA, the Radeon 780M Legion Go, a
+   discrete Radeon and a representative Intel GPU. Check first boot, renderer recovery, longer
+   sessions and representative validation. Record GPU, driver, package revision and settings.
+4. **Close first-run and release performance checks.** Verify clean and reset caches from the
+   player's install. Compare Vulkan and OpenGL on a board, an active minigame and Party Plaza.
+   Fix stalls during the earlier phases when they block progression, hide required graphics,
+   or make an ordinary route unplayable. Record other timing findings for this phase.
+5. **Tune remaining performance bottlenecks and finish release checks.** Use the broader coverage
+   to prioritize repeatable player-visible problems. Revisit Galleria compile overlap, the
+   remaining non-blocking Raceway waits and other narrow optimization trials after ordinary
+   gameplay and visual coverage are in place. Verify the release candidate and get owner sign-off
+   before changing the default renderer.
 
 ### 6.3 Progress updates
 
@@ -240,6 +246,7 @@ moves the transition forward, the main open item and what comes next. Link the p
 | 2026-12-11 | ~50% (49/100) | Optional Windows preparation supplied 209 to 226 shader modules and descriptor set layouts during Galleria entry without pipeline history. Both pairs had shorter gaps with preparation, but the size of the gain varied. | Keep it opt-in and target whole graphics pipeline creation from draw state. Repeat preparation and memory checks across the release hardware. |
 | 2026-12-11 | ~50% (49/100) | Deferred whole graphics pipelines from exact draw keys in live replay. With an empty application pipeline cache and no history, the reviewed Galleria pair fell from 648 to 600 ms. Two exploratory pairs also improved. | Keep the experiment opt-in, measure remaining recorder waits and repeat on more routes and hardware. |
 | 2026-12-12 | ~50% (49/100) | A bounded draw pipeline worker shortened Galleria's longest entry gap from 790 to 569 ms, then from 659 to 616 ms in reverse order. The recorder still waited 368 to 422 ms for compiler jobs across the two entry windows. | Keep it opt-in. Find opportunities to start exact pipeline keys earlier and repeat on other GPUs. |
+| 2026-12-12 | ~50% (49/100) | Started the board-first sweep with Mega Wiggler's Tree Party and Roll 'em Raceway on both renderers. Cold Vulkan drew partial black terrain on both boards. The Wiggler shader-cache repeat restored the first-turn terrain. | Continue board coverage and verify that normal setup produces the shaders needed for correct first-visit visuals. Packaged AMD and Intel checks remain open. |
 
 ## 7. Setting up (Windows)
 

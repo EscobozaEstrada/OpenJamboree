@@ -1,5 +1,6 @@
 OpenJamboree (unreleased)
 
+- Started the Vulkan board visual sweep and added a replay staging option that keeps live shader translation available.
 - Vulkan can optionally prepare upcoming draw pipelines on a bounded worker, with replay timing that separates worker time from recorder waits.
 - Vulkan can optionally resolve new whole graphics pipelines on the command recorder while replay prepares later commands.
 - Vulkan keeps descriptor reuse and pipeline diagnostics safe when pipeline preparation runs in the background.

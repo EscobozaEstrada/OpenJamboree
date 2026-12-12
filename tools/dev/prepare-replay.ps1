@@ -4,7 +4,9 @@
     [string]$Checkpoint,
     [string]$RuntimeDir = (Join-Path (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) '_work\save-library') 'playthrough'),
     [string]$CheckpointLibrary = '',
-    [switch]$ShareBinaries
+    [switch]$ShareBinaries,
+    # Place the replay close enough to the checkout for Vulkan's live shader tool lookup.
+    [switch]$AtWorkRoot
 )
 $ErrorActionPreference = 'Stop'
 # the save library (checkpoints, runs) is local data in _work/save-library, not in git
@@ -35,7 +37,7 @@ if (-not [IO.Path]::IsPathRooted($dumpPath)) {
 }
 $config = $config | ForEach-Object { if ($_ -match '^\s*game_dump\s*=') { "game_dump=$dumpPath" } else { $_ } }
 
-$runs = Join-Path $lib 'runs'
+$runs = if ($AtWorkRoot) { Split-Path -Parent $lib } else { Join-Path $lib 'runs' }
 $leaf = "$Checkpoint-$(Get-Date -Format 'yyyyMMdd-HHmmssfff')"
 $target = Join-Path $runs $leaf
 if (Test-Path -LiteralPath $target) { throw "Replay folder already exists at $target" }

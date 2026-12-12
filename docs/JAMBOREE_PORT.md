@@ -887,6 +887,15 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
   missing-shader skips. Two shader keys outside the prepared capture set translated during the prewarmed run.
   The first-entry picture is verified for this checkpoint. Fresh installs still need shader discovery during setup.
 
+- On the first board sweep, the current Vulkan build reproduced the cold scenery issue beyond
+  the earlier Raceway checkpoint. Roll 'em Raceway showed black scenery around the moving kart
+  and Mega Wiggler's Tree Party showed black ground during the CPU's first movement. Both drew
+  their terrain later in turn one. The cold Vulkan logs recorded missing-shader skips while
+  live translation filled each cache. The paired OpenGL replays drew early turn-one scenery.
+  Repeating Wiggler with only its generated shader cache copied from the first run restored
+  the paths and ground during the first CPU turn. This identifies shader availability as a
+  first-visit visual issue to address in normal setup.
+
 ### Bug 41: Vulkan skipped draws with empty color slots (fixed)
 
 - The warm Raceway baseline skipped 16 draws per frame for missing targets even while its first turn rendered and
@@ -1392,6 +1401,16 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
 - Pipeline counters now use atomic updates. The capture filter initializes before workers start,
   and descriptor reuse eligibility is computed once from shader reflection and inherited by variants.
 
+### Bug 61: Cold Vulkan replays staged under the save library could lose live translation (fixed)
+
+- The first board sweep replay opened the Raceway archive but drew only clears. The runtime
+  logged that it could not find the live shader translator. The same build draws in place in
+  the dedicated Vulkan install.
+- The save-library replay directory sits beyond the runtime's checkout tool search. The
+  replay preparation script now offers `-AtWorkRoot`, which stages a fresh save and runtime
+  directly under the checkout's `_work` directory. The corrected cold replay started live
+  translation, populated its own shader cache and rendered Wiggler's first turn.
+
 ## 3. Features added
 
 - The Windows playtest builder and background runner select the current branch's dedicated install.
@@ -1711,6 +1730,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 | Date | Where | What | State |
 | --- | --- | --- | --- |
 | 2026-12-11 | Raceway shader object preparation (RTX 4060 Ti, background) | The prepared shader and texture caches started with an empty application pipeline cache and no saved history. The replay drew the turn-five item balloons and continued to Bowser's dice prompt. | Second route verified with shader preparation enabled. |
+| 2026-12-12 | Initial Vulkan board sweep (RTX 4060 Ti, background) | Paired Mega Wiggler's Tree Party and Roll 'em Raceway routes reached first-turn CPU actions. Cold Vulkan had black terrain during initial gameplay and recovered by the player dice prompt. A Wiggler repeat using the local shader cache drew the ground during the first CPU turn. | Continue the sweep and verify normal first-visit shader preparation. Fixed isolated replay staging in bug 61. |
 | 2026-12-12 | Galleria and Raceway draw pipeline worker (RTX 4060 Ti, background) | Four matched Galleria runs reached the first-turn dice prompt. The worker shortened the longest gaps from 790 to 569 ms and from 659 to 616 ms in reverse launch order. Khronos validation reached Galleria with zero errors and ten known warnings. Raceway reached Bowser's turn on turn five with 580 worker results and no failed deferred binds or skipped draws. | Startup without deferred pipeline creation fell back cleanly. The worker remains opt-in. |
 | 2026-12-11 | Galleria and Raceway deferred graphics pipelines (RTX 4060 Ti, background) | Both Galleria runs on the reviewed build reached the first-turn dice prompt. The longest entry gap went from 648 to 600 ms. A separate validation replay reached Galleria with zero errors and ten known warnings. Raceway reached Bowser's turn on turn five with no deferred pipeline failures. A recorder-off startup used synchronous compilation and exited normally. | The pipeline option remains disabled by default. |
 | 2026-12-11 | Galleria shader object preparation (RTX 4060 Ti, background) | Four matched runs reached the first-turn dice prompt. With preparation enabled, the longest present gap was 686 ms versus 1,416 ms, then 742 ms versus 776 ms in reverse order. A separate run used both background workers and reported zero validation errors and ten known warnings. | Shader preparation stays opt-in while pipeline cost and broader hardware coverage remain open. |
@@ -1854,22 +1874,14 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
 The [Vulkan roadmap](PLAN_NATIVE_GPU.md#6-what-finished-looks-like) defines the finish criteria and
 tracks the rough percentage after each major iteration.
 
-- Prepare pipelines for a fresh install that has no local replay history. Compare Galleria's
-  remaining shading differences with OpenGL, including the early directional contribution,
-  and continue board coverage. Extend validation beyond Galleria, Raceway and Lumber Tumble.
-  The recorder still waits for most compiler jobs during Galleria entry. Establish how early
-  exact keys become available and test whether compiling them earlier reduces those waits.
-  Compare memory use and startup pacing across packaged first visits and additional GPUs before
-  choosing a release default.
-  Review the remaining Bay and Raceway entry shaders.
-  Repeat the setup and replay checks across routes and hardware before closing the loading milestone (bugs 51–54).
-- Native renderer (`feat/vulkan-nvn`): trace what the identified Raceway workers do before releasing the
-  main thread, and check the repeated game CPU hotspots for opportunities that preserve game behavior.
-  Keep ASTC preload optional while
-  comparing under repeatable I/O load. Extend prewarming checks
-  to more scenes and investigate finding shader records at setup.
-  Expand Vulkan minigame coverage, check descriptor arrays and cube-view mismatches, compare movie timing against
-  OpenGL, and test the Legion Go (AMD).
+- Vulkan: sweep all seven boards for playable turns and matching OpenGL visuals. Fix blockers
+  and conspicuous graphics issues, then run a full party through results with save and resume
+  and extend Minigame Bay and offline mode coverage.
+- Start packaged AMD and Intel checks as hardware becomes available. Expand NVIDIA validation
+  on the board and minigame routes and verify renderer recovery where applicable.
+- Record non-blocking load and frame-pacing findings during coverage runs. Revisit earlier
+  pipeline compilation, the warm Raceway waits, and optional ASTC and shader preparation
+  tuning during the performance phase. Prioritize first-run correctness and player-visible stalls.
 
 0. AMD: the mapped readback (1.0.4) still crashed on both cards. A log from a build with fix 2 (persistently mapped
    compute staging, bug 34) from game713 (RX 9070) or pretoleane (RX 7800 XT), issues #32/#47. If it still crashes,
@@ -1919,6 +1931,24 @@ Separate checkpoints exercised turns five and ten. Archive preparation restored 
 on the matched repeat (bug 55).
 Rainbow Galleria also reached its first-turn dice menu on Vulkan. The cube-view fix restored
 shading on the fountain Toad, Boo and the planter at that prompt (bug 52).
+
+### Vulkan board sweep
+
+For each board, compare the same gameplay landmark on the same build and matched replay saves.
+The initial sweep targets playable turns and obvious visual differences. Board-specific effects
+and events that were not visible during a replay stay pending.
+
+| Board | Vulkan coverage | OpenGL comparison and remaining checks |
+| --- | --- | --- |
+| Mega Wiggler's Tree Party | Turn-one CPU action and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The shader-cache repeat drew the ground on the first CPU turn. OpenGL reached Wiggler's Big Move. Match that event on Vulkan. See bug 40. |
+| Rainbow Galleria | Turn-one prompt and restored fountain-area shading | Partial matched material checks in bug 52. Check a played turn and the other board effects |
+| Goomba Lagoon | Pending | Check a played turn, water and tide changes |
+| Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. Both renderers reached turn-one kart movement in the sweep | Cold Vulkan initially showed black scenery outside the track, then recovered. Crowd and item balloons still need a matched check. See bug 40. |
+| Western Land | Pending | Check a played turn and the train event |
+| Mario's Rainbow Castle | Pending | Check a played turn and the tower transition |
+| King Bowser's Keep | Pending | Check a played turn and the board's opening event |
+
+### OpenGL background smoke tests
 
 Background Party Rules smoke tests on Switch 1 v1.1.0 with an isolated save. The first pass checked board entry,
 intro dialogue, the turn HUD, spaces and movement. Full parties and later board events remain open.
