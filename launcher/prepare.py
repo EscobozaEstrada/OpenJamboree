@@ -43,10 +43,22 @@ VULKAN_SHADER_PROFILES = {
         'chara~npc048.nx.bea', 'chara~npc067.nx.bea', 'chara~npc051.nx.bea',
         'chara~npc001.nx.bea', 'chara~npc027.nx.bea', 'chara~pc06.nx.bea',
     ),
+    'goomba-lagoon': VULKAN_SHARED_SHADER_ARCHIVES + (
+        'bd~bd00.nx.bea', 'bd~bd01.nx.bea', 'chara~pc03.nx.bea', 'chara~pc50.nx.bea',
+        'chara~pc58.nx.bea', 'chara~npc001.nx.bea', 'chara~npc003.nx.bea', 'chara~npc007.nx.bea',
+        'chara~npc028.nx.bea', 'chara~npc036.nx.bea', 'chara~npc051.nx.bea',
+        'object~obj06_star.nx.bea', 'mg~mgResult.nx.bea',
+    ),
     'raceway': VULKAN_SHARED_SHADER_ARCHIVES + (
         'bd~bd00.nx.bea', 'bd~bd04.nx.bea', 'chara~pc07.nx.bea', 'chara~pc03.nx.bea',
         'chara~npc003.nx.bea', 'chara~pc50.nx.bea', 'chara~pc58.nx.bea', 'chara~npc001.nx.bea',
         'chara~npc053.nx.bea', 'chara~npc020.nx.bea',
+    ),
+    'wiggler': VULKAN_SHARED_SHADER_ARCHIVES + (
+        'bd~bd00.nx.bea', 'bd~bd07.nx.bea', 'chara~pc01.nx.bea', 'chara~pc02.nx.bea',
+        'chara~pc53.nx.bea', 'chara~pc54.nx.bea', 'chara~npc001.nx.bea', 'chara~npc003.nx.bea',
+        'chara~npc005.nx.bea', 'chara~npc029.nx.bea', 'chara~npc051.nx.bea',
+        'object~obj06_star.nx.bea', 'mg~mgResult.nx.bea',
     ),
 }
 

@@ -5,7 +5,7 @@ The runtime source in `runtime/` is patched here; every change is in git (`git l
 
 ## 1. Status
 
-Last updated 2026-12-12. Keep this table current with every change (see `AGENTS.md`).
+Last updated 2026-12-13. Keep this table current with every change (see `AGENTS.md`).
 
 | Area | State |
 | --- | --- |
@@ -16,6 +16,7 @@ Last updated 2026-12-12. Keep this table current with every change (see `AGENTS.
 | Title screen load | **fixed** (bug 3): no stall, balloon characters no longer black |
 | Pressing L+R at the title | **fixed** (bug 4): save is created, player-count screen, Party Plaza hub |
 | Experimental Vulkan renderer | Title and Offline Data backdrops render. Roll 'em Raceway reached turns 1, 5 and 10 from checkpoints. Lumber Tumble reached Free Play results from a fresh development setup profile. F7 captures the source image. The Raceway development setup profile drew the turn-five item balloons with its prepared cache. Galleria, Raceway turn five and Lumber Tumble through results reported zero Vulkan validation errors on RTX 4060 Ti. See bugs 36–55 and `docs/PLAN_NATIVE_GPU.md` |
+| Vulkan first-visit scenery | The optional Wiggler and Goomba Lagoon setup profiles restored early turn-one terrain and water in the tested routes. See bug 40. |
 | Vulkan first-visit pacing | With shader files prefetched, whole graphics pipeline lookup and creation is the largest measured draw cost on Galleria's slowest entry frame. See bug 54. |
 | Vulkan whole-pipeline creation | The optional draw pipeline worker shortened the longest Galleria entry gap in both launch orders on RTX 4060 Ti. The repeat gained 43 ms, and the recorder still waited 422 ms for compiler jobs across the entry window. See bugs 54 and 60. |
 | Vulkan shader preparation | Windows can optionally prepare shader modules and descriptor set layouts from registered keys before first use. See bug 54. |
@@ -895,6 +896,19 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
   Repeating Wiggler with only its generated shader cache copied from the first run restored
   the paths and ground during the first CPU turn. This identifies shader availability as a
   first-visit visual issue to address in normal setup.
+- The `wiggler` setup profile prepared 2,171 shader keys from the player's archives and used
+  no replay cache, texture seed or pipeline history. The early CPU turn showed Wiggler's
+  dirt paths, grass and pond. Distinct shader misses in the first 20 seconds after the
+  board archive opened fell from 261 to 15. The replay reached Mario's dice prompt and
+  exited normally.
+- Goomba Lagoon showed black water and missing scenery during the first CPU turn on the
+  cold Vulkan replay. OpenGL drew those surfaces, and cold Vulkan recovered by the later
+  first-turn captures. The `goomba-lagoon` setup profile prepared 2,149 shader keys from
+  local archives, with an empty pipeline cache and no texture preparation or pipeline history.
+  It drew the board and water during early CPU actions, with distinct entry misses reduced
+  from 229 to 13. The prepared Goomba replay ran with Khronos validation and reported zero
+  errors and ten known unused-fragment-output warnings. Other routes and unprepared first visits
+  still need coverage.
 
 ### Bug 41: Vulkan skipped draws with empty color slots (fixed)
 
@@ -1730,6 +1744,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 | Date | Where | What | State |
 | --- | --- | --- | --- |
 | 2026-12-11 | Raceway shader object preparation (RTX 4060 Ti, background) | The prepared shader and texture caches started with an empty application pipeline cache and no saved history. The replay drew the turn-five item balloons and continued to Bowser's dice prompt. | Second route verified with shader preparation enabled. |
+| 2026-12-13 | Goomba Lagoon board sweep and first-visit shader preparation (RTX 4060 Ti, background) | OpenGL and cold Vulkan reached the player dice prompt. Cold Vulkan showed black water and missing scenery early in turn one. Archive-prepared Vulkan drew the first CPU turn in Wiggler and Goomba, with no prior replay shader cache. The prepared Goomba run logged zero validation errors and ten known warnings. | Sweep the locked boards and match the Wiggler move and Goomba tide effects. |
 | 2026-12-12 | Initial Vulkan board sweep (RTX 4060 Ti, background) | Paired Mega Wiggler's Tree Party and Roll 'em Raceway routes reached first-turn CPU actions. Cold Vulkan had black terrain during initial gameplay and recovered by the player dice prompt. A Wiggler repeat using the local shader cache drew the ground during the first CPU turn. | Continue the sweep and verify normal first-visit shader preparation. Fixed isolated replay staging in bug 61. |
 | 2026-12-12 | Galleria and Raceway draw pipeline worker (RTX 4060 Ti, background) | Four matched Galleria runs reached the first-turn dice prompt. The worker shortened the longest gaps from 790 to 569 ms and from 659 to 616 ms in reverse launch order. Khronos validation reached Galleria with zero errors and ten known warnings. Raceway reached Bowser's turn on turn five with 580 worker results and no failed deferred binds or skipped draws. | Startup without deferred pipeline creation fell back cleanly. The worker remains opt-in. |
 | 2026-12-11 | Galleria and Raceway deferred graphics pipelines (RTX 4060 Ti, background) | Both Galleria runs on the reviewed build reached the first-turn dice prompt. The longest entry gap went from 648 to 600 ms. A separate validation replay reached Galleria with zero errors and ten known warnings. Raceway reached Bowser's turn on turn five with no deferred pipeline failures. A recorder-off startup used synchronous compilation and exited normally. | The pipeline option remains disabled by default. |
@@ -1940,9 +1955,9 @@ and events that were not visible during a replay stay pending.
 
 | Board | Vulkan coverage | OpenGL comparison and remaining checks |
 | --- | --- | --- |
-| Mega Wiggler's Tree Party | Turn-one CPU action and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The shader-cache repeat drew the ground on the first CPU turn. OpenGL reached Wiggler's Big Move. Match that event on Vulkan. See bug 40. |
+| Mega Wiggler's Tree Party | Turn-one CPU action and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The setup-generated shader profile drew the ground on the first CPU turn. OpenGL reached Wiggler's Big Move. Match that event on Vulkan. See bug 40. |
 | Rainbow Galleria | Turn-one prompt and restored fountain-area shading | Partial matched material checks in bug 52. Check a played turn and the other board effects |
-| Goomba Lagoon | Pending | Check a played turn, water and tide changes |
+| Goomba Lagoon | Both renderers reached first-turn CPU movement and the player's dice prompt | Cold Vulkan showed black water and missing scenery during early movement. Later Vulkan captures showed the water, board surfaces and HUD. The setup-generated cache drew the water during the first CPU turn under validation. Tide changes remain pending. See bug 40. |
 | Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. Both renderers reached turn-one kart movement in the sweep | Cold Vulkan initially showed black scenery outside the track, then recovered. Crowd and item balloons still need a matched check. See bug 40. |
 | Western Land | Pending | Check a played turn and the train event |
 | Mario's Rainbow Castle | Pending | Check a played turn and the tower transition |

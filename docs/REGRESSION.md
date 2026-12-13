@@ -406,6 +406,12 @@ anything outside the capture's scope as pending. Record exits, any skipped draws
 errors, and the playability impact of each visible difference. Add evidence to the board matrix
 in the port notes. A separate run with Vulkan validation can exercise the same route.
 
+For first-turn shader defects, compare an empty cache with a fresh cache from normal setup.
+Use `--prewarm-vulkan-profile wiggler` or `--prewarm-vulkan-profile goomba-lagoon` for those
+two routes. Leave pipeline history and texture preparation out of the comparison. Verify
+Wiggler's early dirt paths and grass and Goomba's early water and board surfaces while the
+CPU moves. Later recovery alone does not establish that the first turn rendered correctly.
+
 For packaged hardware checks, record the GPU, driver, package revision and cache state. Verify
 first boot and a gameplay landmark before investigating how long either one takes.
 

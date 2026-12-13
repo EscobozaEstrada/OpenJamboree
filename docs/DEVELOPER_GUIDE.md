@@ -106,11 +106,15 @@ Vulkan preview carries the same helpers under `deps/vulkan`.
 
 Choose a shader profile to prepare the shared, menu and route archives together. Raceway includes the shared
 board and Yoshi shaders used in the turn-five check. Galleria includes shaders for the board and its nearby
-characters and props. The Lumber Tumble profile also prepares character shaders seen on entry to Minigame Bay.
+characters and props. The Wiggler and Goomba profiles include the board archives and first-turn
+character and object shaders. The Lumber Tumble profile also prepares character shaders seen on
+entry to Minigame Bay.
 
 ```powershell
 deps/python/python.exe launcher/prepare.py --data <development-install> --prewarm-vulkan-profile lumber-tumble
 deps/python/python.exe launcher/prepare.py --data <development-install> --prewarm-vulkan-profile raceway
+deps/python/python.exe launcher/prepare.py --data <development-install> --prewarm-vulkan-profile wiggler
+deps/python/python.exe launcher/prepare.py --data <development-install> --prewarm-vulkan-profile goomba-lagoon
 deps/python/python.exe launcher/prepare.py --data <development-install> --prewarm-vulkan-profile galleria --prewarm-vulkan-textures bd~bd05.nx.bea
 ```
 

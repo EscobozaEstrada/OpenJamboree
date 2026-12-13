@@ -2,7 +2,7 @@
 
 Branch `feat/vulkan-nvn`, draft PR #52. Port notes: bug 36 in `docs/JAMBOREE_PORT.md`. The code comments in
 `runtime/nvn_hook.c`, `runtime/nvn/` and `tools/build_nvn.py` refer to this file (upstream's version of it didn't
-ship; this one replaces it). Last updated 2026-12-12.
+ship; this one replaces it). Last updated 2026-12-13.
 
 ## 1. Goal
 
@@ -120,7 +120,7 @@ Evidence within open milestones is recorded separately from the weighted score.
 
 | Open milestone | Verified so far | Still required |
 | --- | --- | --- |
-| Seven-board visual sweep | The board matrix records existing Galleria and Raceway evidence and the new Mega Wiggler paired route | Cover the remaining boards and confirm first-visit scenery and board-specific effects |
+| Seven-board visual sweep | The board matrix records Galleria and Raceway evidence plus paired Mega Wiggler and Goomba Lagoon routes | Cover the remaining boards and confirm first-visit scenery and board-specific effects |
 | First-run setup | Packaged setup prepared Raceway, Galleria and Lumber Tumble from local archives. Galleria reached the first-turn prompt and Lumber Tumble reached Free Play results with fewer entry misses. The clean packaged install booted on Vulkan | Repeat clean setup and cache reset across supported routes and hardware and address Galleria's first large hitch |
 | NVIDIA validation | No errors logged in Galleria entry, Raceway turn five, and Lumber Tumble through results on RTX 4060 Ti | Extend the suite to other representative routes, close reproducible errors, and verify normal play |
 
@@ -247,6 +247,7 @@ moves the transition forward, the main open item and what comes next. Link the p
 | 2026-12-11 | ~50% (49/100) | Deferred whole graphics pipelines from exact draw keys in live replay. With an empty application pipeline cache and no history, the reviewed Galleria pair fell from 648 to 600 ms. Two exploratory pairs also improved. | Keep the experiment opt-in, measure remaining recorder waits and repeat on more routes and hardware. |
 | 2026-12-12 | ~50% (49/100) | A bounded draw pipeline worker shortened Galleria's longest entry gap from 790 to 569 ms, then from 659 to 616 ms in reverse order. The recorder still waited 368 to 422 ms for compiler jobs across the two entry windows. | Keep it opt-in. Find opportunities to start exact pipeline keys earlier and repeat on other GPUs. |
 | 2026-12-12 | ~50% (49/100) | Started the board-first sweep with Mega Wiggler's Tree Party and Roll 'em Raceway on both renderers. Cold Vulkan drew partial black terrain on both boards. The Wiggler shader-cache repeat restored the first-turn terrain. | Continue board coverage and verify that normal setup produces the shaders needed for correct first-visit visuals. Packaged AMD and Intel checks remain open. |
+| 2026-12-13 | ~50% (49/100) | Paired Goomba Lagoon replays reached turn one. Setup profiles from local archives restored first-turn scenery in Wiggler and Goomba. Goomba validation logged zero errors and ten known warnings. | Continue the board sweep on the locked routes and verify Wiggler's Big Move and Goomba's tide changes. Check prepared first visits on more hardware. |
 
 ## 7. Setting up (Windows)
 
