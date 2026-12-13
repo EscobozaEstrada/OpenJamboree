@@ -1,5 +1,6 @@
 OpenJamboree (unreleased)
 
+- The replay staging tool can select OpenGL or Vulkan for a copied checkpoint. Explicit Vulkan replays are staged where live shader translation can find its tools.
 - Added optional local Vulkan shader setup profiles for Mega Wiggler and Goomba Lagoon.
 - Started the Vulkan board visual sweep and added a replay staging option that keeps live shader translation available.
 - Vulkan can optionally prepare upcoming draw pipelines on a bounded worker, with replay timing that separates worker time from recorder waits.

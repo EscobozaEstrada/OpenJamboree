@@ -86,8 +86,10 @@ The live shader translator (`tools/nxshader/nxs_live.py`) runs with the game and
 set `SWR_PYTHON` to `deps/python/python.exe`. Pick the renderer with `renderer=vulkan` under `[Graphics]` in the
 game's `.ini`. Windows F7 and `run.ps1 -ShotList` save the source PNG on Vulkan and OpenGL.
 
-Use `tools/dev/prepare-replay.ps1 -AtWorkRoot` for an isolated Vulkan replay whose cache needs
-live translation. The replay sits close enough to find the checkout's shader tool. Pass the
+Use `tools/dev/prepare-replay.ps1 -Renderer vulkan` for an isolated Vulkan replay. It selects the
+renderer in the replay's INI and stages the replay directly under `_work` so live translation
+can find the checkout's shader tool. Use `-Renderer opengl` for the comparison. For a runtime
+snapshot already configured for Vulkan, `-AtWorkRoot` gives it the same placement. Pass the
 returned folder to `run.ps1 -GameDir` and `finish-replay.ps1 -GameDir`.
 
 An experimental setup option prepares Vulkan shaders from the player's extracted archives. It uses bundled

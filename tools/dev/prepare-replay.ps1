@@ -6,7 +6,9 @@
     [string]$CheckpointLibrary = '',
     [switch]$ShareBinaries,
     # Place the replay close enough to the checkout for Vulkan's live shader tool lookup.
-    [switch]$AtWorkRoot
+    [switch]$AtWorkRoot,
+    [ValidateSet('opengl', 'vulkan')]
+    [string]$Renderer
 )
 $ErrorActionPreference = 'Stop'
 # the save library (checkpoints, runs) is local data in _work/save-library, not in git
@@ -37,7 +39,17 @@ if (-not [IO.Path]::IsPathRooted($dumpPath)) {
 }
 $config = $config | ForEach-Object { if ($_ -match '^\s*game_dump\s*=') { "game_dump=$dumpPath" } else { $_ } }
 
-$runs = if ($AtWorkRoot) { Split-Path -Parent $lib } else { Join-Path $lib 'runs' }
+if ($Renderer) {
+    $setting = "renderer=$($Renderer.ToLowerInvariant())"
+    $config = @($config)
+    if ($config -match '^\s*renderer\s*=') {
+        $config = $config -replace '^\s*renderer\s*=.*$', $setting
+    } else {
+        $config += $setting
+    }
+}
+
+$runs = if ($AtWorkRoot -or $Renderer -eq 'vulkan') { Split-Path -Parent $lib } else { Join-Path $lib 'runs' }
 $leaf = "$Checkpoint-$(Get-Date -Format 'yyyyMMdd-HHmmssfff')"
 $target = Join-Path $runs $leaf
 if (Test-Path -LiteralPath $target) { throw "Replay folder already exists at $target" }
