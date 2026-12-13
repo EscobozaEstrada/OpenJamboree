@@ -530,6 +530,16 @@ The working save and the replay output stay in the checkout's own `_work` folder
 $replay = tools/dev/prepare-replay.ps1 -Checkpoint raceway-turn-02 -RuntimeDir $snapshot -ShareBinaries
 ```
 
+After an isolated replay closes normally, save its current autosave under a new checkpoint name.
+Use the same `-CheckpointLibrary` for capture and staging when sharing fixtures across checkouts.
+The command copies both save files and records their SHA-256 checksums. Stage the checkpoint
+and verify what it resumes before relying on it for a follow-up test. The autosave may be
+earlier than the final scene you saw.
+
+```powershell
+tools/dev/capture-checkpoint.ps1 -GameDir $replay -Checkpoint raceway-late-turn-10
+```
+
 Once a dated replay is complete, keep the small set of evidence needed for review and record the
 result in the port notes. Move selected screenshots into the evidence folder to avoid storing them twice.
 Preview and clear generated artifacts by replay name. The script

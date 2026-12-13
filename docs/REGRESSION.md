@@ -257,6 +257,11 @@ the staged save hashes match their checkpoint, a relative dump setting is resolv
 the snapshot, and a corrupt checkpoint fails before staging. Use an explicit checkpoint
 library from a linked checkout and verify the working files stay in the checkout.
 
+For checkpoint capture, save a completed isolated replay using `capture-checkpoint.ps1` and
+stage it again with `prepare-replay.ps1`. Verify both restored save files match the originals.
+Attempt a capture while the replay is running, after an unclean exit, and with an existing
+checkpoint name. Each attempt must fail without publishing a checkpoint or changing an existing one.
+
 For setup-installed pipeline preparation, use a completed replay's `pipelines-v1-*.tsv` and
 `--prewarm-vulkan-pipelines` on an isolated install. Start Vulkan with a matching profile and an empty
 driver cache. Confirm the setup list is read, cached shaders are used and the scene reaches the same
