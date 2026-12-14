@@ -280,6 +280,10 @@ Repeat the fresh-cache check with the Raceway profile and the turn-five checkpoi
 Inspect the board, CPU movement, and item balloons on that replay.
 
 To expand a scene's archive preparation, run `tools/nxshader/nxs_archive_coverage.py` on the replay log.
+For a black backdrop that persists after archive preparation, add `--draw-skips` and
+use the same scene and endpoint landmarks. Check its bracketing counters and match
+the camera phase and matchup in both renderers before attributing the difference to
+the renderer.
 Check that an archive filename and its full path select the same starting landmark and that a
 non-archive starting path excludes earlier misses. Compare before and after using the same starting
 path and `--until-romfs` landmark. Verify that an earlier occurrence of the end path cannot close the

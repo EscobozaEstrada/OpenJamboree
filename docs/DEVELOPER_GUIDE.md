@@ -235,6 +235,13 @@ For a scene that reuses the current board archive, use an exact `romfs:` path as
 marker. Raceway's final minigame picker, for example, opens
 `/stream/SM_BGM_BD00_MGSELECT.dspadpcm.bfstm` before it opens the selected minigame archive.
 
+Add `--draw-skips` to include the cumulative shader, pipeline and target skip deltas
+between the last sample at or before the start and the first sample at or after the
+end. The report shows both sample timestamps. Positive counts can include draws just
+outside the requested window. Zero deltas mean the sampled counters stayed constant
+across the window. A missing pair of samples or regressing counters produces `null`.
+Distinct missing shader keys are reported separately for the exact RomFS window.
+
 The Raceway turn-five replay used `--prewarm-vulkan bd~bd00.nx.bea --prewarm-vulkan chara~pc07.nx.bea`
 with its existing shader seed. The repeat restored the item balloons and filled the entry shader gaps
 reported by the archive coverage check.
@@ -440,7 +447,7 @@ Regression checks (builds, unit tests, homebrew GPU tests, games) are in REGRESS
 | `runtime/gpu.c` | GPU thread front end: pushbuffer parsing, `gpu_submit`, semaphores, syncpoint waits |
 | `runtime/gpu_engines.c`, `gpu_3d.c` | Maxwell engines (3D, compute, 2D, DMA, inline-to-memory, macros) |
 | `runtime/gpu_gl.c` | The OpenGL renderer (~4000 lines): textures, render targets, draws, compute, traces, profiler |
-| `runtime/shader.c` | Maxwell shader → GLSL translator (`shader_to_glsl`) |
+| `runtime/shader.c` | Maxwell shader â†’ GLSL translator (`shader_to_glsl`) |
 | `runtime/glq.c`, `glq_gen.c` | GL call queue: the GPU thread records GL calls, a GL thread runs them. Driver lock for Intel |
 | `runtime/shader_proc.c` | Optional helper process that compiles shaders (Intel crash isolation) |
 | `runtime/astc.c`, `bcn/` | Texture decoders |
@@ -453,7 +460,7 @@ Regression checks (builds, unit tests, homebrew GPU tests, games) are in REGRESS
 | `tools/dev/tools_sym.py` | Symbolizes trace addresses against the game's modules |
 
 ### How a frame flows
-1. The game writes GPU commands and calls `nvdrv` SubmitGpfifo → `gpu_submit()` queues the work for the GPU thread
+1. The game writes GPU commands and calls `nvdrv` SubmitGpfifo â†’ `gpu_submit()` queues the work for the GPU thread
    (a submit with a wait fence is waited on by the GPU thread, not by the game thread).
 2. The GPU thread parses the pushbuffer (`gpu.c`) and runs engine methods (`gpu_engines.c`, `gpu_3d.c`).
 3. Draws, clears and dispatches become GL calls in `gpu_gl.c`. Those calls go through `glq.c` to the GL thread.
@@ -642,7 +649,7 @@ Files next to it:
 4. Check the shader: the GLSL of its `fs=` hash. The G-buffer flags, the constants it reads, and its loops.
 
 ### 5.2 Constants
-`fs cbN @addr bound=... data=cbdata.bin+OFF (SIZE bytes)` → read with Python
+`fs cbN @addr bound=... data=cbdata.bin+OFF (SIZE bytes)` â†’ read with Python
 `struct.unpack_from('<4f', data, OFF + 16*index)` to get `cbN.d[index]`.
 
 ### 5.3 Comparing two runs
@@ -762,14 +769,14 @@ next to the old code, so match what is already there.
 The changelog, Discord announcements and anything the user publishes have to sound like a person wrote them. Before
 handing text over, check it for these AI patterns and rewrite them out:
 
-1. **No em dashes (—) or en dashes (–).** Use a period, comma, colon or parentheses.
+1. **No em dashes (â€”) or en dashes (â€“).** Use a period, comma, colon or parentheses.
 2. **No inflated words:** crucial, pivotal, vital, robust, seamless, comprehensive, leverage, delve, enhance,
    foster, showcase, underscore, testament, landscape, tapestry, vibrant, groundbreaking, game-changer, elevate.
 3. **No sales tone** ("boasts", "stunning", "breathtaking", "a major step forward", "exciting times ahead").
 4. **No "not just X, it's Y"** or "not only... but also" constructions, and no forced groups of three.
 5. **No "-ing" add-ons that fake depth** ("..., ensuring smooth gameplay", "..., highlighting the progress").
 6. **Plain verbs:** "is", "has", "fixes", not "serves as", "stands as", "features".
-7. **No filler or hedging:** "in order to" → "to"; cut "it's important to note that", "basically", "could
+7. **No filler or hedging:** "in order to" â†’ "to"; cut "it's important to note that", "basically", "could
    potentially".
 8. **No chatbot leftovers:** "I hope this helps", "Let me know if...", "Great question", "Here's a...".
 9. **No bold mini-headings in lists** ("**Performance:** improved..."), no emoji bullets, no Title Case Headings.

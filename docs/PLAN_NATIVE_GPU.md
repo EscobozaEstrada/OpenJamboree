@@ -122,6 +122,7 @@ Evidence within open milestones is recorded separately from the weighted score.
 | --- | --- | --- |
 | Seven-board visual sweep | The board matrix records Galleria and Raceway evidence plus paired Mega Wiggler and Goomba Lagoon routes | Cover the remaining boards and confirm first-visit scenery and board-specific effects |
 | First-run setup | Packaged setup prepared Raceway, Galleria and Lumber Tumble from local archives. Galleria reached the first-turn prompt and Lumber Tumble reached Free Play results with fewer entry misses. The clean packaged install booted on Vulkan | Repeat clean setup and cache reset across supported routes and hardware and address Galleria's first large hitch |
+| Full party with save and restart | A fresh Raceway party completed its first minigame and resumed turn two through Offline Data. Separate late-turn checkpoints reached the winner and scrollable results | Finish the newly started party through results on the resumed save |
 | NVIDIA validation | No errors logged in Galleria entry, Raceway turn five, and Lumber Tumble through results on RTX 4060 Ti | Extend the suite to other representative routes, close reproducible errors, and verify normal play |
 
 #### Core renderer and playtest setup
@@ -251,6 +252,7 @@ moves the transition forward, the main open item and what comes next. Link the p
 | 2026-12-13 | ~50% (49/100) | Galleria completed the first player turn on both renderers. Archive-prepared shaders restored the board at the Vulkan dice prompt and reduced entry shader misses from 253 to 10. Vulkan also drew Koopa crossing Wiggler. | Capture locked-board checkpoints, match Wiggler's Big Move and Goomba's tide changes, and verify first visits on more hardware. |
 | 2026-12-13 | ~50% (49/100) | Vulkan played Raceway's late-turn All the Marbles duel and returned to the board. OpenGL restored a newly captured late-turn checkpoint and reached the winner announcement and Star Graph. | Check Vulkan party results and follow ordinary rank progression to build locked-board checkpoints. |
 | 2026-12-14 | ~50% (49/100) | Vulkan completed Raceway's final Domination minigame and drew the winner announcement and results Star Graph from a turn-10 checkpoint. Vulkan also played Goomba Lagoon into turn two at High Tide. OpenGL restored the captured High Tide checkpoint. | Verify a complete party from its opening and follow ordinary rank progression to build locked-board checkpoints. Recheck the intermittent Balloon stall and the cold minigame-picker backdrop. |
+| 2026-12-14 | ~50% (49/100) | Archive preparation drew Raceway's turn-10 coin award scenery. The final 1-vs-3 picker still showed black scenery with no missing shaders logged in its selection window. Cookie Cutters finished and the results let the player review the Star Graph, bonus stars and spaces visited. A new Raceway party saved and resumed turn two. | Compare the same picker variant on OpenGL and prepared Vulkan. Finish the restarted party and check the return to Party Plaza. |
 
 ## 7. Setting up (Windows)
 

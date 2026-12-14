@@ -21,8 +21,39 @@ OPENED = re.compile(STAMP + r'romfs: /Archive/([A-Za-z0-9_.~-]+\.nx\.bea) \(', r
 ROMFS = re.compile(STAMP + r'romfs: (/.*?) \(', re.MULTILINE)
 MISSES = re.compile(STAMP + r'\[RED\] shader ([0-9a-f]{16}) is not in the shader cache', re.MULTILINE)
 
+DRAW_SKIPS = re.compile(
+    STAMP + r'\[vk\] replay up to frame (\d+), per frame:[^\r\n]*'
+    r'\bno shader (\d+), no pipeline (\d+), no target (\d+) in all\)', re.MULTILINE)
 
-def recommend(log, romfs, scene, seconds=20, until_romfs=None):
+
+def draw_skip_bounds(log, start, end):
+    before = after = None
+    for match in DRAW_SKIPS.finditer(log):
+        stamp, frame, *totals = match.groups()
+        stamp, frame = float(stamp), int(frame)
+        totals = tuple(map(int, totals))
+        if stamp <= start:
+            before = stamp, frame, totals
+        if stamp >= end:
+            after = stamp, frame, totals
+            break
+    if before is None or after is None:
+        return None
+    before_time, before_frame, before_totals = before
+    after_time, after_frame, after_totals = after
+    deltas = [last - first for first, last in zip(before_totals, after_totals)]
+    if after_frame <= before_frame or any(delta < 0 for delta in deltas):
+        return None
+    return {
+        'before_s': before_time,
+        'after_s': after_time,
+        'no_shader': deltas[0],
+        'no_pipeline': deltas[1],
+        'no_target': deltas[2],
+    }
+
+
+def recommend(log, romfs, scene, seconds=20, until_romfs=None, *, draw_skips=False):
     opened = [(float(t), name) for t, name in OPENED.findall(log)]
     landmarks = [(float(t), path) for t, path in ROMFS.findall(log)]
     entry_path = scene if scene.startswith('/') else f'/Archive/{scene}'
@@ -68,6 +99,7 @@ def recommend(log, romfs, scene, seconds=20, until_romfs=None):
         'scene': scene,
         'window_s': seconds if until_romfs is None else round(end - start, 3),
         **({'until_romfs': until_romfs} if until_romfs is not None else {}),
+        **({'bracketing_draw_skips': draw_skip_bounds(log, start, end)} if draw_skips else {}),
         'missing_keys': count,
         'covered_keys': count - len(remaining),
         'archive_candidates': len(archives),
@@ -85,12 +117,15 @@ def main():
     window = parser.add_mutually_exclusive_group()
     window.add_argument('--seconds', type=float, default=20, help='seconds after scene entry (default: 20)')
     window.add_argument('--until-romfs', help='exact RomFS path that ends the window after scene entry')
+    parser.add_argument('--draw-skips', action='store_true',
+                        help='include draw-skip deltas between replay counters that bracket the window')
     args = parser.parse_args()
     if not math.isfinite(args.seconds) or args.seconds <= 0:
         parser.error('--seconds must be finite and positive')
     try:
         report = recommend(args.log.read_text(encoding='utf-8', errors='replace'),
-                           args.romfs, args.scene, args.seconds, until_romfs=args.until_romfs)
+                           args.romfs, args.scene, args.seconds, until_romfs=args.until_romfs,
+                           draw_skips=args.draw_skips)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

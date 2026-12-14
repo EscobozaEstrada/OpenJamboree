@@ -1,5 +1,7 @@
 OpenJamboree (unreleased)
 
+- Verified that prepared Vulkan draws Raceway's coin-award scenery and plays through another finale to the detailed party results.
+- Vulkan shader coverage reports can include skipped-draw counters around a gameplay window.
 - Developers can send input to a running background replay, capture its current frame, or close it cleanly.
 - Vulkan shader coverage reports can start from an exact game file read, including a music cue during a board transition.
 - Added a developer tool to save a completed background replay as a reusable, checksum-verified checkpoint.
