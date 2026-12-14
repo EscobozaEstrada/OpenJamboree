@@ -1,5 +1,7 @@
 OpenJamboree (unreleased)
 
+- Developers can send input to a running background replay, capture its current frame, or close it cleanly.
+- Vulkan shader coverage reports can start from an exact game file read, including a music cue during a board transition.
 - Added a developer tool to save a completed background replay as a reusable, checksum-verified checkpoint.
 - The replay staging tool can select OpenGL or Vulkan for a copied checkpoint. Explicit Vulkan replays are staged where live shader translation can find its tools.
 - Added optional local Vulkan shader setup profiles for Mega Wiggler and Goomba Lagoon.

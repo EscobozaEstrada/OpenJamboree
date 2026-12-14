@@ -231,6 +231,10 @@ stop when the results track opens.
 deps/python/python.exe -I tools/nxshader/nxs_archive_coverage.py <Jamboree.log> --romfs <romfs-folder> --scene mgm~mgm01.nx.bea --until-romfs /stream/SM_BGM_MGM01_RESULT.dspadpcm.bfstm
 ```
 
+For a scene that reuses the current board archive, use an exact `romfs:` path as the start
+marker. Raceway's final minigame picker, for example, opens
+`/stream/SM_BGM_BD00_MGSELECT.dspadpcm.bfstm` before it opens the selected minigame archive.
+
 The Raceway turn-five replay used `--prewarm-vulkan bd~bd00.nx.bea --prewarm-vulkan chara~pc07.nx.bea`
 with its existing shader seed. The repeat restored the item balloons and filled the entry shader gaps
 reported by the archive coverage check.
@@ -538,6 +542,17 @@ earlier than the final scene you saw.
 
 ```powershell
 tools/dev/capture-checkpoint.ps1 -GameDir $replay -Checkpoint raceway-late-turn-10
+```
+
+When a background replay reaches an unscripted prompt, target its exact replay directory from
+a second PowerShell session. Wait for any scheduled inputs or captures at that prompt before
+sending new ones. The screenshot command returns the completed source PNG in the replay's
+capture folder. Move the needed evidence before running replay cleanup.
+
+```powershell
+tools/dev/replay-control.ps1 -GameDir $replay -Shot
+tools/dev/replay-control.ps1 -GameDir $replay -Keys '0x0D+0x08' -HoldMs 1500
+tools/dev/replay-control.ps1 -GameDir $replay -Close
 ```
 
 Once a dated replay is complete, keep the small set of evidence needed for review and record the

@@ -24,15 +24,17 @@ MISSES = re.compile(STAMP + r'\[RED\] shader ([0-9a-f]{16}) is not in the shader
 
 def recommend(log, romfs, scene, seconds=20, until_romfs=None):
     opened = [(float(t), name) for t, name in OPENED.findall(log)]
-    start = next((t for t, name in opened if name == scene), None)
+    landmarks = [(float(t), path) for t, path in ROMFS.findall(log)]
+    entry_path = scene if scene.startswith('/') else f'/Archive/{scene}'
+    start = next((t for t, path in landmarks if path == entry_path), None)
     if start is None:
-        raise ValueError(f'archive did not open in the replay: {scene}')
+        raise ValueError(f'scene did not open in the replay: {scene}')
     if until_romfs is None:
         end = start + seconds
         if max(map(float, re.findall(STAMP, log, re.MULTILINE))) < end:
             raise ValueError('replay log ends before the requested window')
     else:
-        end = next((float(t) for t, path in ROMFS.findall(log) if float(t) > start and path == until_romfs), None)
+        end = next((t for t, path in landmarks if t > start and path == until_romfs), None)
         if end is None:
             raise ValueError(f'RomFS landmark did not occur after scene entry: {until_romfs}')
     root = (romfs / 'Archive').resolve()
@@ -79,7 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path, help='completed replay Jamboree.log')
     parser.add_argument('--romfs', type=Path, required=True)
-    parser.add_argument('--scene', required=True, help='archive file name marking scene entry')
+    parser.add_argument('--scene', required=True, help='archive file name or exact RomFS path marking scene entry')
     window = parser.add_mutually_exclusive_group()
     window.add_argument('--seconds', type=float, default=20, help='seconds after scene entry (default: 20)')
     window.add_argument('--until-romfs', help='exact RomFS path that ends the window after scene entry')

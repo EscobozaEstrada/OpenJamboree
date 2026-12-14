@@ -262,6 +262,10 @@ stage it again with `prepare-replay.ps1`. Verify both restored save files match 
 Attempt a capture while the replay is running, after an unclean exit, and with an existing
 checkpoint name. Each attempt must fail without publishing a checkpoint or changing an existing one.
 
+For live replay control, run OpenGL or Vulkan in a background replay. Send a known key or chord
+to an observed prompt, capture a complete source PNG, then request a normal close. Try an inactive
+replay directory and the installed runtime path to verify that neither can receive the command.
+
 For setup-installed pipeline preparation, use a completed replay's `pipelines-v1-*.tsv` and
 `--prewarm-vulkan-pipelines` on an isolated install. Start Vulkan with a matching profile and an empty
 driver cache. Confirm the setup list is read, cached shaders are used and the scene reaches the same
@@ -275,10 +279,11 @@ Minigame Bay and verify gameplay and results without copying a previous replay c
 Repeat the fresh-cache check with the Raceway profile and the turn-five checkpoint.
 Inspect the board, CPU movement, and item balloons on that replay.
 
-To expand a scene's archive preparation, run `tools/nxshader/nxs_archive_coverage.py` on the same replay log. Compare
-before and after using the same start archive and `--until-romfs` landmark when validating
-a full route. Verify an earlier occurrence of the landmark cannot end the window and
-that an absent endpoint is rejected.
+To expand a scene's archive preparation, run `tools/nxshader/nxs_archive_coverage.py` on the replay log.
+Check that an archive filename and its full path select the same starting landmark and that a
+non-archive starting path excludes earlier misses. Compare before and after using the same starting
+path and `--until-romfs` landmark. Verify that an earlier occurrence of the end path cannot close the
+window and that an absent endpoint is rejected.
 Check that the recommended archives cover the reported missing keys, then compare the same gameplay landmark.
 Keep the shader seed fixed when testing cold textures and pipelines, warmed textures alone, and both warmed
 together. Record the source of each cache seed and the measurements with diagnostics off.

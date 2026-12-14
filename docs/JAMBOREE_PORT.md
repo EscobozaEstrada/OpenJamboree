@@ -5,7 +5,7 @@ The runtime source in `runtime/` is patched here; every change is in git (`git l
 
 ## 1. Status
 
-Last updated 2026-12-13. Keep this table current with every change (see `AGENTS.md`).
+Last updated 2026-12-14. Keep this table current with every change (see `AGENTS.md`).
 
 | Area | State |
 | --- | --- |
@@ -16,6 +16,7 @@ Last updated 2026-12-13. Keep this table current with every change (see `AGENTS.
 | Title screen load | **fixed** (bug 3): no stall, balloon characters no longer black |
 | Pressing L+R at the title | **fixed** (bug 4): save is created, player-count screen, Party Plaza hub |
 | Experimental Vulkan renderer | Title and Offline Data backdrops render. Roll 'em Raceway reached turns 1, 5 and 10 from checkpoints. Lumber Tumble reached Free Play results from a fresh development setup profile. F7 captures the source image. The Raceway development setup profile drew the turn-five item balloons with its prepared cache. Galleria, Raceway turn five and Lumber Tumble through results reported zero Vulkan validation errors on RTX 4060 Ti. See bugs 36–55 and `docs/PLAN_NATIVE_GPU.md` |
+| Vulkan longer board routes | Raceway reached the winner announcement and results Star Graph from turn 10. Goomba Lagoon returned from its first minigame to a playable turn two at High Tide. See the board sweep in section 9. |
 | Vulkan first-visit scenery | The optional Wiggler and Goomba Lagoon setup profiles restored early turn-one terrain and water in the tested routes. See bug 40. |
 | Vulkan first-visit pacing | With shader files prefetched, whole graphics pipeline lookup and creation is the largest measured draw cost on Galleria's slowest entry frame. See bug 54. |
 | Vulkan whole-pipeline creation | The optional draw pipeline worker shortened the longest Galleria entry gap in both launch orders on RTX 4060 Ti. The repeat gained 43 ms, and the recorder still waited 422 ms for compiler jobs across the entry window. See bugs 54 and 60. |
@@ -310,6 +311,8 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   so stale programs aren't reused.
 - Result: the graph draws its four lines (flat at 0 stars, then the bonus star step at turn 10). No other
   untranslated instruction was left among the 709 shaders that run used.
+- The December 14 Vulkan replay reached the Raceway winner announcement and the results Star
+  Graph. The horizontal histories and final bonus-star steps were visible on RTX 4060 Ti.
 - A first guess (the provoking vertex, register `0x5A1`) was ruled out: the game sets it to "last", GL's default.
 
 ### Bug 18: black horizontal stripes across the sea at Minigame Bay (fixed)
@@ -899,6 +902,11 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
 - A matched turn-10 checkpoint reproduced the issue at Raceway's coin award. OpenGL drew
   Bowser's kart and the finish-line scenery, while the cold Vulkan replay showed black
   silhouettes in those areas. The kart and course drew later in the same Vulkan run.
+- A subsequent cold Vulkan replay showed the final minigame picker and characters over a
+  black backdrop. Domination and the awards ceremony drew after the picker. The picker
+  logged five distinct missing shaders between its music cue and the minigame archive open.
+  All five match the shared board archive already included in the Raceway setup profile.
+  Check that profile at the same gameplay landmark.
 - The `wiggler` setup profile prepared 2,171 shader keys from the player's archives and used
   no replay cache, texture seed or pipeline history. The early CPU turn showed Wiggler's
   dirt paths, grass and pond. Distinct shader misses in the first 20 seconds after the
@@ -1439,11 +1447,21 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
   directly. It changes only the replay's INI, including when the source has no renderer key.
   Explicit Vulkan selection uses the placement needed by the live translator.
 
+### Bug 62: Vulkan can stop presenting in the Balloon menu before Raceway resumes (open)
+
+- The first cold background replay of the after-duel checkpoint stopped at 3,324 frames
+  before opening the board archive. The watchdog reported no GPU submits in its sample,
+  and the main guest thread was waiting on a condition variable. The window closed normally.
+- OpenGL and a second cold Vulkan replay using the same executable and checkpoint entered
+  Raceway. The repeat completed its last minigame and reached the awards. The trigger for
+  the first stall remains unknown.
+
 ## 3. Features added
 
 - The Windows playtest builder and background runner select the current branch's dedicated install.
   Existing test folders can still be selected explicitly for isolated runs.
 - A completed isolated replay can be captured as a named, checksum-verified save-library checkpoint.
+- A running background replay can receive a key or chord, write a source screenshot, or close through its own window.
 - The Windows Vulkan preview launcher saves the **Settings > Graphics > Renderer** choice for the next launch.
 - Optional load diagnostics report slow RomFS reads and pool setup, Vulkan work outside command replay,
   and the presenting thread's CPU time, waits and calls during long gaps. The focused trace records
@@ -1759,7 +1777,9 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 | Date | Where | What | State |
 | --- | --- | --- | --- |
 | 2026-12-11 | Raceway shader object preparation (RTX 4060 Ti, background) | The prepared shader and texture caches started with an empty application pipeline cache and no saved history. The replay drew the turn-five item balloons and continued to Bowser's dice prompt. | Second route verified with shader preparation enabled. |
-| 2026-12-13 | Raceway late-turn checkpoints and finale route (RTX 4060 Ti, background) | Both renderers drew Bowser at the last-turn coin award. Cold Vulkan showed black karts and finish-line scenery that drew later. Vulkan played All the Marbles and returned to the board. OpenGL restored a captured late-turn save and advanced through the last minigame to the winner announcement and Star Graph. | Captured private late-turn saves. A save taken during the ceremony restored Peach's earlier board turn. Vulkan party results and normal rank progression remain open. |
+| 2026-12-14 | Goomba Lagoon turn-two High Tide (RTX 4060 Ti, background) | Vulkan played the first board minigame and returned to the board at High Tide with water, platforms and a playable turn-two prompt visible. OpenGL restored the captured turn-two save and drew the same tide state during CPU movement. | Turn-two High Tide and checkpoint restore verified. The tide-change animation still needs a matched capture. |
+| 2026-12-14 | Raceway party results (RTX 4060 Ti, background) | One Vulkan replay stopped in the Balloon menu. OpenGL and a cold Vulkan repeat resumed the same checkpoint. The repeat finished Domination, drew the winner and rendered the results Star Graph with final bonus-star steps. | Vulkan results verified from turn 10. The Balloon stall, the picker backdrop and progression after results remain open. |
+| 2026-12-13 | Raceway late-turn checkpoints and finale route (RTX 4060 Ti, background) | Both renderers drew Bowser at the last-turn coin award. Cold Vulkan showed black karts and finish-line scenery that drew later. Vulkan played All the Marbles and returned to the board. OpenGL restored a captured late-turn save and advanced through the last minigame to the winner announcement and Star Graph. | Captured private late-turn saves. A save taken during the ceremony restored Peach's earlier board turn. Vulkan party results and normal rank progression remain open in this run. |
 | 2026-12-13 | Galleria first played turn and Wiggler crossing (RTX 4060 Ti, background) | Galleria reached CPU play after Waluigi completed his first turn on OpenGL and Vulkan. Cold Vulkan had black surfaces at the dice prompt. A local archive-prepared shader cache drew the floor, paths and fountain at that prompt. A Wiggler retry showed Koopa crossing Wiggler, with the spaces and terrain visible. | Wiggler's Big Move animation, Galleria's other board effects, and the three locked-board routes remain open. |
 | 2026-12-13 | Goomba Lagoon board sweep and first-visit shader preparation (RTX 4060 Ti, background) | OpenGL and cold Vulkan reached the player dice prompt. Cold Vulkan showed black water and missing scenery early in turn one. Archive-prepared Vulkan drew the first CPU turn in Wiggler and Goomba, with no prior replay shader cache. The prepared Goomba run logged zero validation errors and ten known warnings. | Sweep the locked boards and match the Wiggler move and Goomba tide effects. |
 | 2026-12-12 | Initial Vulkan board sweep (RTX 4060 Ti, background) | Paired Mega Wiggler's Tree Party and Roll 'em Raceway routes reached first-turn CPU actions. Cold Vulkan had black terrain during initial gameplay and recovered by the player dice prompt. A Wiggler repeat using the local shader cache drew the ground during the first CPU turn. | Continue the sweep and verify normal first-visit shader preparation. Fixed isolated replay staging in bug 61. |
@@ -1977,8 +1997,8 @@ and events that were not visible during a replay stay pending.
 | --- | --- | --- |
 | Mega Wiggler's Tree Party | Turn-one CPU action, Lucky Space roulette, Koopa crossing Wiggler, and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The setup-generated shader profile drew the ground on the first CPU turn. OpenGL reached Wiggler's Big Move. Match the animation on Vulkan. See bug 40. |
 | Rainbow Galleria | Waluigi's first turn completed and CPU play followed on both renderers | Cold Vulkan played through a Lucky Space roulette. Much of the board was black at the first dice prompt. The archive-prepared repeat drew the floor, paths and fountain at that prompt. Other board effects remain pending. See bug 52. |
-| Goomba Lagoon | Both renderers reached first-turn CPU movement and the player's dice prompt | Cold Vulkan showed black water and missing scenery during early movement. Later Vulkan captures showed the water, board surfaces and HUD. The setup-generated cache drew the water during the first CPU turn under validation. Tide changes remain pending. See bug 40. |
-| Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. Vulkan played the All the Marbles duel and returned to turn 10 | Cold Vulkan initially showed black scenery outside the track and black karts at the turn-10 coin award, then recovered. Crowd and item balloons still need a matched check. See bug 40. |
+| Goomba Lagoon | Both renderers reached first-turn CPU movement and turn-two High Tide. Vulkan played the first board minigame and returned to a playable turn two | Cold Vulkan showed black water and missing scenery during early movement. The setup-generated cache drew the water during the first CPU turn under validation. The High Tide state is verified on both renderers. Capture the tide-change animation itself. See bug 40. |
+| Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. Vulkan completed the final Domination minigame and reached the winner announcement and Star Graph | Cold Vulkan initially showed black scenery outside the track and a black backdrop at the final minigame picker. Crowd and item balloons still need a matched check. See bugs 17, 40 and 62. |
 | Western Land | Pending | Check a played turn and the train event |
 | Mario's Rainbow Castle | Pending | Check a played turn and the tower transition |
 | King Bowser's Keep | Pending | Check a played turn and the board's opening event |
