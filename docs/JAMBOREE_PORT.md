@@ -16,7 +16,7 @@ Last updated 2026-12-14. Keep this table current with every change (see `AGENTS.
 | Title screen load | **fixed** (bug 3): no stall, balloon characters no longer black |
 | Pressing L+R at the title | **fixed** (bug 4): save is created, player-count screen, Party Plaza hub |
 | Experimental Vulkan renderer | Title and Offline Data backdrops render. Roll 'em Raceway reached turns 1, 5 and 10 from checkpoints. Lumber Tumble reached Free Play results from a fresh development setup profile. F7 captures the source image. The Raceway development setup profile drew the turn-five item balloons with its prepared cache. Galleria, Raceway turn five and Lumber Tumble through results reported zero Vulkan validation errors on RTX 4060 Ti. See bugs 36–55 and `docs/PLAN_NATIVE_GPU.md` |
-| Vulkan longer board routes | Raceway reached the winner and scrollable results from turn 10. A separate new party completed turn one, saved, and resumed turn two through Offline Data. Goomba Lagoon returned from its first minigame to a playable turn two at High Tide. See the board sweep in section 9. |
+| Vulkan longer board routes | Raceway completed a new 10-turn party with save restores at turns two and nine. It reached detailed results, awarded Party Points and unlocked Pro Rules. Goomba Lagoon returned from its first minigame to a playable turn two at High Tide. See the board sweep in section 9. |
 | Vulkan first-visit scenery | The optional Wiggler and Goomba Lagoon profiles restored early turn-one terrain and water. Raceway preparation drew the tested coin award scenery. The minigame picker backdrop remains open (bug 40). |
 | Vulkan first-visit pacing | With shader files prefetched, whole graphics pipeline lookup and creation is the largest measured draw cost on Galleria's slowest entry frame. See bug 54. |
 | Vulkan whole-pipeline creation | The optional draw pipeline worker shortened the longest Galleria entry gap in both launch orders on RTX 4060 Ti. The repeat gained 43 ms, and the recorder still waited 422 ms for compiler jobs across the entry window. See bugs 54 and 60. |
@@ -912,9 +912,12 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
   still showed a black backdrop. The log recorded no distinct missing shaders between
   the picker music cue and the Cookie Cutters archive open. The surrounding replay
   counters also showed no additional shader, pipeline or target skips. The earlier cold run
-  presented the four-player picker before Domination, so the two variants are separate
-  evidence. Capture the same picker variant and camera phase in OpenGL and prepared
-  Vulkan before tracing its backdrop draws. A separate fresh Raceway party also
+  presented the four-player picker before Domination. A same-build OpenGL replay of
+  that turn-10 checkpoint drew Raceway behind the four characters while the 1-vs-3
+  title was visible and before the teams separated. Vulkan showed a black backdrop
+  at that stage. The 1-vs-3 runs chose different solo characters and minigames, so
+  compare the draw paths at a common capture size to locate the first missing
+  backdrop output. A separate fresh Raceway party also
   showed a black picker at the end of turn one. Its 1-vs-3 match loaded
   Unfriendly Flying Object, then drew the board behind the minigame standings.
 - The `wiggler` setup profile prepared 2,171 shader keys from the player's archives and used
@@ -1788,8 +1791,8 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 | --- | --- | --- | --- |
 | 2026-12-11 | Raceway shader object preparation (RTX 4060 Ti, background) | The prepared shader and texture caches started with an empty application pipeline cache and no saved history. The replay drew the turn-five item balloons and continued to Bowser's dice prompt. | Second route verified with shader preparation enabled. |
 | 2026-12-14 | Goomba Lagoon turn-two High Tide (RTX 4060 Ti, background) | Vulkan played the first board minigame and returned to the board at High Tide with water, platforms and a playable turn-two prompt visible. OpenGL restored the captured turn-two save and drew the same tide state during CPU movement. | Turn-two High Tide and checkpoint restore verified. The tide-change animation still needs a matched capture. |
-| 2026-12-14 | New Raceway party and restart (RTX 4060 Ti, background) | Started with a copied Offline Data slot, played Unfriendly Flying Object on turn one, then closed cleanly during turn two. The normal Play prompt restored the same turn-two party and standings. | The new party verified normal save and resume. |
-| 2026-12-14 | Raceway prepared finale (RTX 4060 Ti, background) | Archive-prepared Vulkan drew the coin award scenery. The 1-vs-3 final picker still had a black backdrop, with no missing shader keys in its logged selection window. Cookie Cutters played to completion, and the results included the winner, Star Graph, Bonus Stars and Spaces Visited. | Picker backdrop and the return to Party Plaza remain open. |
+| 2026-12-14 | Full Raceway party (RTX 4060 Ti, background) | Started a new 10-turn party in a copied Offline Data slot. The normal Play prompt restored the same party at turn two, then at turn nine after the test timer elapsed. It returned from Peach's Day Off, finished Sled to the Edge, and showed the winner, Star Graph and detailed results. Finishing awarded 1,000 Party Points, one achievement and Pro Rules, then returned to the Mario Party menu. After a clean close and reopen, the player returned to Party Plaza and saw First-Time Partygoer in Data House. The rewards track showed 1 of 50 rewards and the first rank-up at step 10. | Full-party, save-and-restart and achievement persistence verified. The first rank-up and board unlocks remain open. |
+| 2026-12-14 | Raceway prepared finale (RTX 4060 Ti, background) | Archive-prepared Vulkan drew the coin award scenery. The 1-vs-3 final picker still had a black backdrop, with no missing shader keys in its logged selection window. Cookie Cutters played to completion, and the results included the winner, Star Graph, Bonus Stars and Spaces Visited. | A same-checkpoint OpenGL replay drew the track at the equivalent 1-vs-3 lineup. The Vulkan backdrop is still open. |
 | 2026-12-14 | Raceway party results (RTX 4060 Ti, background) | One Vulkan replay stopped in the Balloon menu. OpenGL and a cold Vulkan repeat resumed the same checkpoint. The repeat finished Domination, drew the winner and rendered the results Star Graph with final bonus-star steps. | Vulkan results verified from turn 10. The Balloon stall, the picker backdrop and progression after results remain open. |
 | 2026-12-13 | Raceway late-turn checkpoints and finale route (RTX 4060 Ti, background) | Both renderers drew Bowser at the last-turn coin award. Cold Vulkan showed black karts and finish-line scenery that drew later. Vulkan played All the Marbles and returned to the board. OpenGL restored a captured late-turn save and advanced through the last minigame to the winner announcement and Star Graph. | Captured private late-turn saves. A save taken during the ceremony restored Peach's earlier board turn. Vulkan party results and normal rank progression remain open in this run. |
 | 2026-12-13 | Galleria first played turn and Wiggler crossing (RTX 4060 Ti, background) | Galleria reached CPU play after Waluigi completed his first turn on OpenGL and Vulkan. Cold Vulkan had black surfaces at the dice prompt. A local archive-prepared shader cache drew the floor, paths and fountain at that prompt. A Wiggler retry showed Koopa crossing Wiggler, with the spaces and terrain visible. | Wiggler's Big Move animation, Galleria's other board effects, and the three locked-board routes remain open. |
@@ -1939,13 +1942,15 @@ The [Vulkan roadmap](PLAN_NATIVE_GPU.md#6-what-finished-looks-like) defines the 
 tracks the rough percentage after each major iteration.
 
 - Vulkan: sweep all seven boards for playable turns and matching OpenGL visuals. Fix blockers
-  and conspicuous graphics issues, then run a full party through results with save and resume
-  and extend Minigame Bay and offline mode coverage. The shared five-slot checkpoint covers four
+  and conspicuous graphics issues, and extend Minigame Bay and offline mode coverage.
+  The 10-turn Raceway save-and-resume route reached results. Continue ordinary rank
+  progression to unlock more boards. The shared five-slot checkpoint covers four
   unique boards. Capture isolated checkpoints for Western Land, Mario's Rainbow Castle, and
   King Bowser's Keep to extend the sweep. Check the restored scene before using a save captured
   at the Raceway ceremony. The game can restore an earlier board turn from that autosave.
-  Compare the final picker on OpenGL and prepared Vulkan with the same matchup and
-  camera phase. The prepared 1-vs-3 picker still showed a black backdrop.
+  Trace the producer and sampling draw for the Raceway picker backdrop. OpenGL
+  drew it at the 1-vs-3 lineup, and prepared Vulkan showed black at that stage
+  with no additional shader, pipeline or target skips.
 - Start packaged AMD and Intel checks as hardware becomes available. Expand NVIDIA validation
   on the board and minigame routes and verify renderer recovery where applicable.
 - Record non-blocking load and frame-pacing findings during coverage runs. Revisit earlier
@@ -2012,7 +2017,7 @@ and events that were not visible during a replay stay pending.
 | Mega Wiggler's Tree Party | Turn-one CPU action, Lucky Space roulette, Koopa crossing Wiggler, and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The setup-generated shader profile drew the ground on the first CPU turn. OpenGL reached Wiggler's Big Move. Match the animation on Vulkan. See bug 40. |
 | Rainbow Galleria | Waluigi's first turn completed and CPU play followed on both renderers | Cold Vulkan played through a Lucky Space roulette. Much of the board was black at the first dice prompt. The archive-prepared repeat drew the floor, paths and fountain at that prompt. Other board effects remain pending. See bug 52. |
 | Goomba Lagoon | Both renderers reached first-turn CPU movement and turn-two High Tide. Vulkan played the first board minigame and returned to a playable turn two | Cold Vulkan showed black water and missing scenery during early movement. The setup-generated cache drew the water during the first CPU turn under validation. The High Tide state is verified on both renderers. Capture the tide-change animation itself. See bug 40. |
-| Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. Vulkan completed Domination and Cookie Cutters from late-turn checkpoints and reached the winner and scrollable results | Archive preparation drew the coin-award scenery. The final picker backdrop was black in a cold four-player run and a prepared 1-vs-3 run. Crowd and item balloons still need a matched check. See bugs 17, 40 and 62. |
+| Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. A new Vulkan party restored turns 2 and 9 and finished all 10 turns through detailed results and the Pro Rules unlock. Late-turn Domination and Cookie Cutters replays also reached results | Archive preparation drew the coin-award scenery. The picker backdrop was black in Vulkan in two formats. A same-checkpoint OpenGL 1-vs-3 replay drew the track at the equivalent lineup. Crowd and item balloons still need a matched check. See bugs 17, 40 and 62. |
 | Western Land | Pending | Check a played turn and the train event |
 | Mario's Rainbow Castle | Pending | Check a played turn and the tower transition |
 | King Bowser's Keep | Pending | Check a played turn and the board's opening event |

@@ -524,6 +524,20 @@ first departure and check the paving from the low and high cameras. Record any c
 basin and jets separately. A capture at the overhead dialogue
 and one during departure are enough to review this path.
 
+## Full-party results and rewards persistence
+
+Start a new 10-turn party in an isolated replay. Finish a turn and its minigame,
+then close at the next turn and use the normal Offline Data Play prompt to verify
+the turn and standings were restored. Complete the same party through the last
+minigame and the awards. In the Star Graph, close the Bonus Stars overlay with B
+if it is open. Scroll down to Party Results and choose Finish. Check the Party
+Points, achievement and unlock screens before advancing.
+
+After restarting from the same isolated save, back out of the Balloon menu and
+choose Leave to return to Party Plaza. Data House has Achievements and Rewards.
+Check that a newly awarded achievement appears and that the rewards track advanced.
+Record rank-ups separately from individual rewards.
+
 ## When something breaks
 
 1. **Find the change.** Most fixes have a switch that turns them off (`grep -n 'getenv("SWR_' runtime/*.c`). Run

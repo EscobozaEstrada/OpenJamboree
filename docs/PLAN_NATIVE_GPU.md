@@ -97,7 +97,7 @@ signs off after testing the packaged build. Compatibility claims name the hardwa
 
 ### 6.1 Progress scorecard
 
-**Current estimate: about 50% (49/100).** The weights are a rough planning judgment.
+**Current estimate: about 55% (53/100).** The weights are a rough planning judgment.
 Each checked item earns its listed points once verified. Add the points for the overall percentage and round to
 the nearest 5 percentage points when reporting it. Investigation can move a milestone forward while its score
 stays flat. Reopen a check if a later result invalidates it. Keep a record of any agreed changes to scope or
@@ -106,15 +106,15 @@ weights so the estimate remains comparable over time.
 | Area | Verified points | Available |
 | --- | ---: | ---: |
 | Core renderer and playtest setup | 15 | 15 |
-| Gameplay and visual quality | 10 | 25 |
+| Gameplay and visual quality | 14 | 25 |
 | Loading and performance | 7 | 25 |
 | Hardware compatibility | 3 | 15 |
 | Packaging and release | 14 | 20 |
-| **Total** | **49** | **100** |
+| **Total** | **53** | **100** |
 
-Galleria's first turn, Raceway checkpoint turns 1, 5 and 10, and Lumber Tumble results are
-verified on the current build. The seven-board visual check, full-party run, and clean
-validation suite remain open.
+Galleria's first turn, a complete 10-turn Raceway party with two save restores, and
+Lumber Tumble results are verified on the current build. The seven-board visual check
+and clean validation suite remain open.
 
 Evidence within open milestones is recorded separately from the weighted score.
 
@@ -122,7 +122,6 @@ Evidence within open milestones is recorded separately from the weighted score.
 | --- | --- | --- |
 | Seven-board visual sweep | The board matrix records Galleria and Raceway evidence plus paired Mega Wiggler and Goomba Lagoon routes | Cover the remaining boards and confirm first-visit scenery and board-specific effects |
 | First-run setup | Packaged setup prepared Raceway, Galleria and Lumber Tumble from local archives. Galleria reached the first-turn prompt and Lumber Tumble reached Free Play results with fewer entry misses. The clean packaged install booted on Vulkan | Repeat clean setup and cache reset across supported routes and hardware and address Galleria's first large hitch |
-| Full party with save and restart | A fresh Raceway party completed its first minigame and resumed turn two through Offline Data. Separate late-turn checkpoints reached the winner and scrollable results | Finish the newly started party through results on the resumed save |
 | NVIDIA validation | No errors logged in Galleria entry, Raceway turn five, and Lumber Tumble through results on RTX 4060 Ti | Extend the suite to other representative routes, close reproducible errors, and verify normal play |
 
 #### Core renderer and playtest setup
@@ -138,7 +137,8 @@ Evidence within open milestones is recorded separately from the weighted score.
 - [x] **3** Complete Lumber Tumble in Minigame Bay from practice to results.
 - [ ] **5** Smoke-test entry and playable turns on all seven boards with Vulkan. Check their main effects,
   including the crowd, water, shadows, menus and HUD at matching points in OpenGL. Track per-board results.
-- [ ] **4** Finish a full party with a save and restart, board-to-minigame transitions, and the finale and results.
+- [x] **4** Finish a full party with a save and restart, board-to-minigame transitions, and the finale and results.
+  One new 10-turn Raceway party restored at turns two and nine and reached detailed results and the Pro Rules unlock.
 - [ ] **4** Cover the OpenGL Free Play baseline on Vulkan, including controller and motion games. Track locked
   or untested games by name and resolve coverage gaps before claiming parity.
 - [ ] **2** Smoke-test additional supported offline modes from their menus through first play and exit.
@@ -253,6 +253,7 @@ moves the transition forward, the main open item and what comes next. Link the p
 | 2026-12-13 | ~50% (49/100) | Vulkan played Raceway's late-turn All the Marbles duel and returned to the board. OpenGL restored a newly captured late-turn checkpoint and reached the winner announcement and Star Graph. | Check Vulkan party results and follow ordinary rank progression to build locked-board checkpoints. |
 | 2026-12-14 | ~50% (49/100) | Vulkan completed Raceway's final Domination minigame and drew the winner announcement and results Star Graph from a turn-10 checkpoint. Vulkan also played Goomba Lagoon into turn two at High Tide. OpenGL restored the captured High Tide checkpoint. | Verify a complete party from its opening and follow ordinary rank progression to build locked-board checkpoints. Recheck the intermittent Balloon stall and the cold minigame-picker backdrop. |
 | 2026-12-14 | ~50% (49/100) | Archive preparation drew Raceway's turn-10 coin award scenery. The final 1-vs-3 picker still showed black scenery with no missing shaders logged in its selection window. Cookie Cutters finished and the results let the player review the Star Graph, bonus stars and spaces visited. A new Raceway party saved and resumed turn two. | Compare the same picker variant on OpenGL and prepared Vulkan. Finish the restarted party and check the return to Party Plaza. |
+| 2026-12-14 | ~55% (53/100) | The same new Raceway party restored turns two and nine and played all ten turns, the final minigame and the detailed results. Finishing awarded Party Points, one achievement and Pro Rules. After reopening, Party Plaza showed the achievement on the rewards track. | OpenGL drew the track at the equivalent 1-vs-3 picker lineup. Trace the missing Vulkan backdrop and use ordinary rank progression to capture the three locked-board routes. |
 
 ## 7. Setting up (Windows)
 
