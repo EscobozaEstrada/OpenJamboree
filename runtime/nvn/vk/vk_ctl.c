@@ -128,7 +128,15 @@ static void command(char *line, char *o, size_t cap) {
         for (int i = 0; i < 12000; i++) { uint64_t s; const char *last = vkf_last(&s); if (s != s0) { R("%s\n", last); return; } Sleep(10); }
         R("timed out\n");
     }
-    else if (!strcmp(c, "texdump")) { vkr_texdump_next(); R("beside the log\n"); }
+    else if (!strcmp(c, "texdump")) {
+        if (ac > 1 && !strcmp(av[1], "trace")) {
+            vkr_texdump_trace_next();
+            R("beside the log, with a pass trace for the same frame\n");
+        } else {
+            vkr_texdump_next();
+            R("beside the log\n");
+        }
+    }
     else if (!strcmp(c, "peek") && ac > 1) {   // guest memory, 32-bit words
         uint64_t a = strtoull(av[1], NULL, 0); int k = ac > 2 ? atoi(av[2]) : 16; if (k > 4096) k = 4096;
         for (int i = 0; i < k; i++) { uint32_t v; if (IsBadReadPtr((const void *)(uintptr_t)(a + 4 * (uint64_t)i), 4)) { R("\nnot readable at %#llx\n", (unsigned long long)(a + 4 * (uint64_t)i)); break; }

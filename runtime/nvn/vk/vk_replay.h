@@ -41,6 +41,7 @@ void vkr_gputime_next(void);                  // DM_CTL gputime: the next frame 
 void vkr_passdump_next(long n);              // DM_CTL passdump: the next n frames as NXRT_VK_PASSDUMP logs them; any thread
 void vkr_rawdump(const uint64_t *ser, int n, long frames);   // gamectl rawdump: these images at the end of each of the next frames
 void vkr_texdump_next(void);                 // DM_CTL texdump: the next frame's images as NXRT_VK_TEXDUMP writes them; any thread
+void vkr_texdump_trace_next(void);           // Include a pass log for the same frame as the texture dump.
 
 #ifdef __cplusplus
 }

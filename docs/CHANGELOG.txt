@@ -1,5 +1,7 @@
 OpenJamboree (unreleased)
 
+- Vulkan shader preparation now restores Raceway's minigame-picker backdrop on the first visit.
+- Vulkan developer captures can record render targets and the draw log for the same frame.
 - Verified a full 10-turn Raceway party on Vulkan with save and resume, final results and the Pro Rules unlock.
 - Verified that prepared Vulkan draws Raceway's coin-award scenery.
 - Vulkan shader coverage reports can include skipped-draw counters around a gameplay window.

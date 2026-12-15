@@ -121,8 +121,9 @@ deps/python/python.exe launcher/prepare.py --data <development-install> --prewar
 ```
 
 Add individual archives with `--prewarm-vulkan` if needed. Setup processes each
-archive once and prepares shaders from the local game. Texture and pipeline
-preparation use their own flags.
+archive once and prepares shaders from the local game. The shared profile includes
+the resident graphics archive, whose standalone BNSH assets can be untagged. Texture
+and pipeline preparation use their own flags.
 
 To prepare textures on Windows, use the same development install and the repeatable
 `--prewarm-vulkan-textures` flag. You can combine it with shader preparation.
@@ -146,6 +147,11 @@ have real image views. The current indexed path handles combined texture and sam
 one uniform-buffer table with eight-byte entries on devices with null descriptor support. Empty
 or invalid handles use null views. Use the same checkpoint, scene controls and shader cache for
 a follow-up.
+
+The Windows Vulkan control pipe accepts `texdump trace` for a live isolated replay. It
+records the pass log and texture output for one frame from a single request. Match the
+pass header's preceding present to the `.tex-<present>-...` filename. With
+`NXRT_VK_TD_PASSES=1`, the per-pass `.pass-...` files use the following present's number.
 
 For pixel tracing, add `NXRT_VK_PIXELTRACE=5569,1152,648,658,151` to a Vulkan replay. The
 arguments select the preceding present, the colour target's width and height, and its pixel

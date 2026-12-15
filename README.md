@@ -184,7 +184,7 @@ likely to want:
 ## Developers
 
 Vulkan setup can prepare local shader caches for Rainbow Galleria, Roll 'em Raceway, Mega Wiggler's Tree Party,
-Goomba Lagoon and Lumber Tumble.
+Goomba Lagoon and Lumber Tumble. These profiles include the shared shaders used for board minigame backdrops.
 An opt-in Windows Vulkan preview package includes the shader and texture helpers. It requires a Vulkan-capable
 driver, the .NET 10 Runtime (x64), and the Microsoft Visual C++ Redistributable (x64).
 In the preview launcher, select **Settings > Graphics > Renderer** to choose Vulkan or switch back to OpenGL

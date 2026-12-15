@@ -25,6 +25,7 @@ import nxshader as N
 
 
 SHADER_TAGS = {b'_VFX2SH', b'_SHARCPK', b'_LYTSH'}
+BNSH_MAGIC = b'BNSH\0\0\0\0'
 MAX_ASSET = 128 << 20
 CONTROL_TAG = bytes.fromhex('3412769801000000')
 
@@ -33,7 +34,7 @@ def fits(size, offset, length):
     return 0 <= offset <= size and 0 <= length <= size - offset
 
 
-def archive_assets(data, tags=SHADER_TAGS):
+def archive_assets(data, tags=SHADER_TAGS, *, include_untagged_shaders=False):
     if len(data) < 0x58 or data[:4] != b'SCNE' or data[0xc:0xe] != b'\xff\xfe':
         raise ValueError('expected a little-endian SCNE archive')
     count, = struct.unpack_from('<I', data, 0x20)
@@ -43,16 +44,34 @@ def archive_assets(data, tags=SHADER_TAGS):
     for (entry,) in struct.iter_unpack('<Q', data[table:table + count * 8]):
         if not fits(len(data), entry, 0x48) or data[entry:entry + 4] != b'ASST':
             raise ValueError('invalid SCNE asset entry')
-        if data[entry + 0x1c:entry + 0x28].rstrip(b'\0') not in tags:
+        tag = data[entry + 0x1c:entry + 0x28].rstrip(b'\0')
+        untagged = not tag
+        if tag not in tags and not (untagged and include_untagged_shaders):
             continue
         packed, size = struct.unpack_from('<II', data, entry + 0x14)
         offset, = struct.unpack_from('<Q', data, entry + 0x38)
         if not 0 < size <= MAX_ASSET or not 0 < packed <= MAX_ASSET or not fits(len(data), offset, packed):
+            if untagged:
+                continue
             raise ValueError('SCNE asset size is outside the supported range')
+        # The resident graphics archive stores standalone BNSH assets without a tag.
+        # Inspect their header before inflating unrelated untagged assets.
+        magic = data[offset:offset + min(packed, 8)]
+        compressed = magic.startswith(b'\x28\xb5\x2f\xfd')
+        if untagged and not compressed and magic != BNSH_MAGIC:
+            continue
         payload = data[offset:offset + packed]
-        if payload.startswith(b'\x28\xb5\x2f\xfd'):
+        if compressed:
             frame = zstd.ZstdDecompressor()
-            payload = frame.decompress(payload, max_length=size + 1)
+            if untagged:
+                prefix = frame.decompress(payload, max_length=len(BNSH_MAGIC))
+                if prefix != BNSH_MAGIC:
+                    continue
+                payload = prefix
+                if not frame.eof:
+                    payload += frame.decompress(b'', max_length=max(1, size + 1 - len(prefix)))
+            else:
+                payload = frame.decompress(payload, max_length=size + 1)
             if not frame.eof or frame.unused_data:
                 raise ValueError('invalid compressed SCNE asset')
         if len(payload) != size:
@@ -61,7 +80,7 @@ def archive_assets(data, tags=SHADER_TAGS):
 
 
 def shader_programs(asset):
-    for match in re.finditer(b'BNSH\0\0\0\0', asset):
+    for match in re.finditer(BNSH_MAGIC, asset):
         base = match.start()
         if not fits(len(asset), base, 0x20) or asset[base + 0xc:base + 0xe] != b'\xff\xfe':
             continue
@@ -119,7 +138,8 @@ class ArchiveCorpus:
 
 def read_archive(path):
     with path.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        return dict(pair for asset in archive_assets(data) for pair in shader_records(asset))
+        assets = archive_assets(data, include_untagged_shaders=True)
+        return dict(pair for asset in assets for pair in shader_records(asset))
 
 
 def say(message):

@@ -283,7 +283,10 @@ To expand a scene's archive preparation, run `tools/nxshader/nxs_archive_coverag
 For a black backdrop that persists after archive preparation, add `--draw-skips` and
 use the same scene and endpoint landmarks. Check its bracketing counters and match
 the camera phase and matchup in both renderers before attributing the difference to
-the renderer.
+the renderer. Start the window before the picker music cue. In Raceway, the draw that
+produces the backdrop runs just before the music starts. Rebuild the Raceway shader
+profile with an empty cache and no prior replay files, then verify the first picker
+shows the course behind the characters and still launches a minigame.
 Check that an archive filename and its full path select the same starting landmark and that a
 non-archive starting path excludes earlier misses. Compare before and after using the same starting
 path and `--until-romfs` landmark. Verify that an earlier occurrence of the end path cannot close the
@@ -293,6 +296,10 @@ Keep the shader seed fixed when testing cold textures and pipelines, warmed text
 together. Record the source of each cache seed and the measurements with diagnostics off.
 
 ## Level 1: unit tests
+
+Run `deps/python/python.exe tools/nxshader/test_nxs_archive.py` to check standalone
+shader discovery in synthetic SCNE archives. It covers compressed and uncompressed
+BNSH, malformed sizes, existing tagged shaders, and the separate texture-reader path.
 
 ```sh
 sh tests/run_audio.sh

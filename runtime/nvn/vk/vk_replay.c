@@ -2239,8 +2239,10 @@ void vkr_set_depth_zero(int on) { g_depth_zero = on; }
 
 void vkr_stats(vkr_stats_t *s) { *s = g_st; }
 static _Atomic long g_pd_req; static _Atomic int g_td_req;
+enum { TD_REQUEST = 1, TD_TRACE = 2 };
 void vkr_passdump_next(long n) { atomic_store(&g_pd_req, n > 0 ? n : 1); }
-void vkr_texdump_next(void) { atomic_store(&g_td_req, 1); }
+void vkr_texdump_next(void) { atomic_fetch_or(&g_td_req, TD_REQUEST); }
+void vkr_texdump_trace_next(void) { atomic_fetch_or(&g_td_req, TD_REQUEST | TD_TRACE); }
 // gamectl rawdump: named images, every layer of level 0, at the end of each of the next frames, beside the log, read with tools/image_raw.py
 static uint64_t g_rd_ser[16]; static volatile long g_rd_n, g_rd_frames;
 void vkr_rawdump(const uint64_t *ser, int n, long frames) { g_rd_frames = 0; g_rd_n = n > 16 ? 16 : n; for (int i = 0; i < g_rd_n; i++) g_rd_ser[i] = ser[i]; g_rd_frames = frames; }
@@ -2347,13 +2349,14 @@ void vkr_frame(uint64_t frame) {
     g_tc_pass = 0;
     gt_frame(frame);
     long pr = atomic_exchange(&g_pd_req, 0); if (pr > 0) { g_pd_frame = frame; g_pd_last = frame + (uint64_t)pr - 1; }   // DM_CTL passdump / texdump: from this frame on
-    if (atomic_exchange(&g_td_req, 0)) g_td_frame = frame;
+    int td_request = atomic_exchange(&g_td_req, 0);
+    if (td_request & TD_REQUEST) g_td_frame = frame;
     // NXRT_VK_DUMP_AT_S=<seconds,seconds,...>: at each moment the colour targets of one frame as its passes leave them, then those of the next frame with every pixel shader drawing its
     // number, so a pixel can be traced to its shader (tools/pass_pair.py). By time: a moment's frame number changes from run to run
     { static uint64_t t0, at[16]; static int nat = -1, cur;
       if (nat < 0) { nat = 0; t0 = now_ns(); for (const char *e = getenv("NXRT_VK_DUMP_AT_S"); e && *e && nat < 16; ) { char *q; at[nat++] = strtoull(e, &q, 10); e = *q ? q + 1 : q; } }
       if (cur < nat && now_ns() - t0 >= at[cur] * 1000000000ull) { cur++; g_td_frame = frame; g_id_mode = !getenv("NXRT_VK_DUMP_RAW"); g_no_tex = g_id_mode; VKLOG("dump by time: frame %llu", (unsigned long long)frame); } }
-    g_pd = g_pd_frame && frame >= g_pd_frame && frame <= g_pd_last;
+    g_pd = (td_request & TD_TRACE) || (g_pd_frame && frame >= g_pd_frame && frame <= g_pd_last);
     if (g_td_frame && frame == g_td_frame + 1 && g_ntd) {   // the dump frame's images, now that its work is done
         vks_finish();
         for (int i = 0; i < g_ntd; i++) {
