@@ -111,6 +111,10 @@ has one renderer and covers the same archive-relative windows, then measure with
 Use separate replay folders and keep first-run and repeat caches distinct in the report. Clear the
 setting and check that a new replay creates no host trace.
 
+With `--largest-gaps 3`, check that gap timestamps are on the game log clock, including for a
+legacy Vulkan replay with a different trace clock. Use `--end-before <RomFS path>` to accept a
+window inside a minigame and reject a window that reaches results or has no later results cue.
+
 For a Windows Vulkan preview package check, build with `-VulkanPreview` and unpack the ZIP in an empty folder.
 Compare its files with `release-files.txt` and check for game data, logs and caches before adding local fixtures.
 Run the packaged SPIRV-Tools with the SDK and development directories removed from `PATH`. Prepare a route

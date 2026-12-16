@@ -1,5 +1,6 @@
 OpenJamboree (unreleased)
 
+- Replay timings report when long pauses happened and can check that gameplay samples end before results.
 - Added matching OpenGL and Vulkan replay timing for board entry and gameplay.
 - The Windows Vulkan preview prepares shaders for its tested routes automatically on first Play.
 - Replay control recognizes a normal shutdown when a Vulkan worker logs after the game's exit line.

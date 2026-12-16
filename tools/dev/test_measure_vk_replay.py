@@ -45,6 +45,23 @@ class PresentMeasurementTests(unittest.TestCase):
         self.assertEqual(report['intervals'], 1)
         self.assertEqual(report['max_gap_ms'], 20)
 
+    def test_largest_gaps_include_start_and_end_on_log_clock(self):
+        report = self.measure_host(self.host_trace('vulkan'), largest_gaps=2)
+        self.assertEqual(report['longest_gaps'], [
+            {'duration_ms': 70, 'start_s': 1.02, 'end_s': 1.09},
+            {'duration_ms': 20, 'start_s': 1.09, 'end_s': 1.11},
+        ])
+
+    def test_requires_later_scene_cue_and_rejects_overlap(self):
+        cue = '/stream/results.bfstm'
+        with self.assertRaisesRegex(ValueError, 'did not occur after'):
+            self.measure_host(self.host_trace('opengl'), end_before=cue)
+        with self.log.open('a', encoding='utf-8') as stream:
+            stream.write(f'[   1.20] romfs: {cue} (1 KB)\n')
+        self.assertEqual(self.measure_host(self.host_trace('opengl'), end_before=cue)['end_cue_s'], 1.2)
+        with self.assertRaisesRegex(ValueError, 'window reaches the end cue'):
+            self.measure_host(self.host_trace('opengl'), offset=0.08, end_before=cue)
+
     def test_rejects_reversed_and_mixed_samples(self):
         rows = self.host_trace('vulkan')
         with self.assertRaisesRegex(ValueError, 'increasing'):
@@ -65,10 +82,13 @@ class PresentMeasurementTests(unittest.TestCase):
             stream.write('[   1.11] [nvn] frame pacing up to frame 5:\n')
         (self.replay / 'frames.csv').write_text(
             'ms,n\n790,0\n810,1\n820,2\n890,3\n900,4\n910,5\n1050,6\n', encoding='utf-8')
-        report = measurement.measure(self.replay, ARCHIVE, 0.12)
+        report = measurement.measure(self.replay, ARCHIVE, 0.12, largest_gaps=1)
         self.assertEqual(report['clock_spread_ms'], 0)
         self.assertEqual(report['max_gap_ms'], 70)
         self.assertNotIn('renderer', report)
+        self.assertEqual(report['longest_gaps'], [
+            {'duration_ms': 70, 'start_s': 1.02, 'end_s': 1.09},
+        ])
 
 
 if __name__ == '__main__':

@@ -632,6 +632,17 @@ confirm what actually rendered. Record entry and later gameplay separately, and 
 renderer skipped scene draws. The timestamps describe presentation calls and leave display latency
 and the first playable frame to separate checks.
 
+Add `--largest-gaps 3` to report the start and end of the longest pauses on the log clock. Look
+for slow-frame diagnostics near those timestamps. When a scene transitions to results or another
+mode, `--end-before` requires a later RomFS cue and rejects a sample that reaches it.
+
+The NVIDIA benchmark used seconds 0–8 and 11–18 after the Raceway board archive opened,
+seconds 0–8 after the Minigame Bay archive, and seconds 26–35 after the Lumber Tumble archive,
+before the win jingle. For Party Plaza, leave the Balloon map and confirm the character is
+on foot by Guide Toad during the sample. When first-use pauses delay a menu, cue the next inputs
+from the scene load and verify the selected activity before collecting timings. Capture outside
+the measurement window.
+
 For the legacy Vulkan guest-pacing trace, leave off `--host-presents`:
 
 ```powershell

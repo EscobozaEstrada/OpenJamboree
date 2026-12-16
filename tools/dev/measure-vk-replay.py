@@ -15,6 +15,7 @@ import statistics
 
 
 STAMP = r'^\[\s*(\d+(?:\.\d+)?)\] '
+ROMFS = re.compile(STAMP + r'romfs: (/.*?) \(', re.MULTILINE)
 PACING = re.compile(STAMP + r'\[nvn\] frame pacing up to frame (\d+):', re.MULTILINE)
 DEFERRED_PIPELINES = re.compile(
     STAMP + r'\[vk\] deferred graphics pipelines: (\d+) key binds, (\d+\.\d+) ms resolving on recorder, '
@@ -79,12 +80,23 @@ def read_host_presents(replay):
     return timestamps, 0, {'renderer': renderers.pop()}
 
 
-def measure(replay, archive, seconds, offset=0, pipeline_work=False, host_presents=False):
+def measure(replay, archive, seconds, offset=0, pipeline_work=False, host_presents=False, *,
+            end_before=None, largest_gaps=0):
     log = (replay / 'Jamboree.log').read_text(encoding='utf-8', errors='replace')
-    opened = re.search(STAMP + r'romfs: ' + re.escape(archive) + r' \(', log, re.MULTILINE)
+    opens = ROMFS.finditer(log)
+    opened = next((event for event in opens if event[2] == archive), None)
     if opened is None:
         raise ValueError(f'archive did not open: {archive}')
     entry_ms = float(opened[1]) * 1000
+    start_s = float(opened[1]) + offset
+    end_s = start_s + seconds
+    deadline = None
+    if end_before is not None:
+        deadline = next((float(event[1]) for event in opens if event[2] == end_before), None)
+        if deadline is None:
+            raise ValueError(f'end cue did not occur after the start cue: {end_before}')
+        if end_s >= deadline or math.isclose(end_s, deadline, rel_tol=0, abs_tol=1e-9):
+            raise ValueError(f'window reaches the end cue {end_before} at {deadline:.2f} s')
     if host_presents:
         timestamps, clock_offset, metadata = read_host_presents(replay)
     else:
@@ -95,7 +107,8 @@ def measure(replay, archive, seconds, offset=0, pipeline_work=False, host_presen
         raise ValueError('present samples do not cover the requested window')
     first = bisect_left(timestamps, start)
     last = bisect_right(timestamps, end)
-    gaps = sorted(timestamps[i] - timestamps[i - 1] for i in range(first, last))
+    intervals = sorted((timestamps[i] - timestamps[i - 1], timestamps[i]) for i in range(first, last))
+    gaps = [duration for duration, _ in intervals]
     if not gaps:
         raise ValueError('no presents in the requested window')
     report = {
@@ -113,9 +126,18 @@ def measure(replay, archive, seconds, offset=0, pipeline_work=False, host_presen
         report['presents_per_second'] = round(1000 * len(gaps) / sum(gaps), 2)
     if offset:
         report['offset_s'] = offset
+    if deadline is not None:
+        report['end_cue_s'] = deadline
+    if largest_gaps:
+        report['longest_gaps'] = [
+            {
+                'duration_ms': round(duration, 2),
+                'start_s': round((present_end - duration + clock_offset) / 1000, 4),
+                'end_s': round((present_end + clock_offset) / 1000, 4),
+            }
+            for duration, present_end in reversed(intervals[-largest_gaps:])
+        ]
     if pipeline_work:
-        start_s = entry_ms / 1000 + offset
-        end_s = start_s + seconds
         report['deferred_pipelines'] = counter_deltas(
             DEFERRED_PIPELINES, ('key_binds', 'recorder_ms', 'failed_binds', 'skipped_draws'), log, start_s, end_s)
         report['pipeline_worker'] = counter_deltas(
@@ -131,17 +153,22 @@ def main():
     parser.add_argument('--seconds', type=float, default=20, help='window duration in seconds (default: 20)')
     parser.add_argument('--pipeline-work', action='store_true', help='include any logged pipeline counter deltas')
     parser.add_argument('--host-presents', action='store_true', help='read host-presents.csv instead of guest frames.csv')
+    parser.add_argument('--end-before', metavar='ROMFS_PATH', help='require the window to finish before this later cue')
+    parser.add_argument('--largest-gaps', type=int, default=0, metavar='N', help='report log times for the N longest gaps')
     parser.add_argument('replays', nargs='+', type=Path, help='folders containing Jamboree.log and a present CSV')
     args = parser.parse_args()
     if not math.isfinite(args.offset) or args.offset < 0:
         parser.error('--offset must be finite and nonnegative')
     if not math.isfinite(args.seconds) or args.seconds <= 0:
         parser.error('--seconds must be finite and positive')
+    if args.largest_gaps < 0:
+        parser.error('--largest-gaps must be nonnegative')
     reports = []
     for replay in args.replays:
         try:
             reports.append(measure(replay, args.archive, args.seconds, args.offset, args.pipeline_work,
-                                   host_presents=args.host_presents))
+                                   host_presents=args.host_presents, end_before=args.end_before,
+                                   largest_gaps=args.largest_gaps))
         except (OSError, ValueError) as error:
             parser.error(f'{replay}: {error}')
     print(json.dumps(reports, indent=2))
