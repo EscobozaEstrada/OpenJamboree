@@ -14,7 +14,9 @@ param(
     [Parameter(Mandatory, ParameterSetName='Shot')]
     [switch]$Shot,
     [Parameter(Mandatory, ParameterSetName='Close')]
-    [switch]$Close
+    [switch]$Close,
+    [Parameter(ParameterSetName='Close')]
+    [switch]$Wait
 )
 $ErrorActionPreference = 'Stop'
 $work = (Resolve-Path -LiteralPath (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) '_work')).Path
@@ -28,8 +30,8 @@ for ($dir=$replay; $dir.FullName.StartsWith($prefix, [StringComparison]::Ordinal
 }
 $name = if (Test-Path -LiteralPath (Join-Path $replay.FullName 'Jamboree.exe') -PathType Leaf) { 'Jamboree' } else { 'Recomp' }
 $exe = Join-Path $replay.FullName "$name.exe"
-$processes = @(Get-Process -Name $name -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne [IntPtr]::Zero })
+$replayProcesses = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)
+$processes = @($replayProcesses | Where-Object MainWindowHandle -ne ([IntPtr]::Zero))
 if ($processes.Count -ne 1) { throw 'Expected exactly one running window for this replay' }
 $process = $processes[0]
 $log = Join-Path $replay.FullName "$name.log"
@@ -52,6 +54,16 @@ public static class ReplayControl {
 $window = $process.MainWindowHandle
 if ($Close) {
     if (![ReplayControl]::PostMessageW($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)) { throw 'Could not close the replay window' }
+    if ($Wait) {
+        # A relaunched window can exit before its parent. Give both the same shutdown deadline.
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        foreach ($replayProcess in $replayProcesses) {
+            $remaining = [Math]::Max(0, 10000 - $deadline.ElapsedMilliseconds)
+            if (!$replayProcess.WaitForExit([int]$remaining)) { throw 'The replay did not exit within 10 seconds' }
+        }
+        $lastLine = Get-Content -LiteralPath $log -Tail 1
+        if ($lastLine -notmatch '(?:^|\]\s*)Exit\.$') { throw 'The replay log does not show a clean exit' }
+    }
     return
 }
 if ($Shot) {

@@ -571,6 +571,10 @@ tools/dev/replay-control.ps1 -GameDir $replay -Keys '0x0D+0x08' -HoldMs 1500
 tools/dev/replay-control.ps1 -GameDir $replay -Close
 ```
 
+Add `-Wait` to `-Close` before capturing a checkpoint or starting another replay.
+The command waits up to ten seconds for the game process chain to exit and checks
+the replay log for a normal shutdown.
+
 Once a dated replay is complete, keep the small set of evidence needed for review and record the
 result in the port notes. Move selected screenshots into the evidence folder to avoid storing them twice.
 Preview and clear generated artifacts by replay name. The script

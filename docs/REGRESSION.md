@@ -263,8 +263,9 @@ Attempt a capture while the replay is running, after an unclean exit, and with a
 checkpoint name. Each attempt must fail without publishing a checkpoint or changing an existing one.
 
 For live replay control, run OpenGL or Vulkan in a background replay. Send a known key or chord
-to an observed prompt, capture a complete source PNG, then request a normal close. Try an inactive
-replay directory and the installed runtime path to verify that neither can receive the command.
+to an observed prompt, capture a complete source PNG, then run `-Close -Wait`. Confirm the
+log records a clean shutdown and the next replay can start immediately. Try an inactive replay
+directory and the installed runtime path to verify that neither can receive the command.
 
 For setup-installed pipeline preparation, use a completed replay's `pipelines-v1-*.tsv` and
 `--prewarm-vulkan-pipelines` on an isolated install. Start Vulkan with a matching profile and an empty

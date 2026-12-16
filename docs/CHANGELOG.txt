@@ -1,5 +1,6 @@
 OpenJamboree (unreleased)
 
+- Developers can wait for a background replay to close cleanly before starting the next one.
 - Vulkan shader coverage reports can include draws just before the scene cue.
 - Vulkan shader preparation now restores Raceway's minigame-picker backdrop on the first visit.
 - Vulkan developer captures can record render targets and the draw log for the same frame.
