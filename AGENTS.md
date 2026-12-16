@@ -97,8 +97,8 @@ implementation, validation, and the branch update in the same turn where possibl
 - Record each bug's evidence, cause and fix in `docs/JAMBOREE_PORT.md` in the same PR as the fix.
 - When staging multiple replays of one build, share its binary snapshot on the same volume. Give each replay
   its own working saves and logs. Use a fresh shader cache for cold-load comparisons. See the developer guide.
-- Before finishing, record the result and retain only the screenshots or trace files needed for review or an open
-  bug. Clear the generated artifacts from test replays created for the task once the needed evidence is saved.
-  Preview a completed replay with `tools/dev/finish-replay.ps1 -Replay <name>`, then use `-Apply` to remove its captures
-  and shader cache. Add `-Binaries` when the replay's executable and DLL copies can be discarded. Keep checkpoints,
-  saves and logs. See the developer guide for the capture limits.
+- End each completed iteration with a [scratch cleanup pass](docs/DEVELOPER_GUIDE.md#end-of-iteration-scratch-cleanup).
+  Record the result and save the needed evidence first. Preview and clear expendable replay artifacts, package
+  staging folders, and temporary builds from the iteration. Check any older scratch folders used in the batch
+  and clear artifacts that have been superseded. Keep checkpoints, saves, logs, evidence for open bugs, and
+  caches or builds the next batch needs. Record any large retained files and why they are still useful.

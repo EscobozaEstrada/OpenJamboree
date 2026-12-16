@@ -224,6 +224,8 @@ If a task is blocked, keep going on the independent tasks. Finish with verificat
 scorecard, and the feature-branch update. Ask the owner only for decisions or approvals that are
 needed to proceed, or when a remaining dependency requires their help.
 
+Close each batch with the [scratch cleanup pass](DEVELOPER_GUIDE.md#end-of-iteration-scratch-cleanup).
+
 ### 6.3 Progress updates
 
 After each major Vulkan iteration, refresh the scorecard and add a row below, even when the estimate stays

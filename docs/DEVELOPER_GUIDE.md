@@ -598,6 +598,24 @@ tools/dev/finish-replay.ps1 -Replay minigame-bay-20261127-001232143
 tools/dev/finish-replay.ps1 -Replay minigame-bay-20261127-001232143 -Binaries -Apply
 ```
 
+### End-of-iteration scratch cleanup
+
+Keep a list of the scratch folders used in the current iteration. Before closing it out:
+
+1. Record the results in the roadmap and local handoff. Save the relevant logs, measurements, checkpoints,
+   and the smallest set of captures that shows the result. Identify any shader or pipeline cache planned for reuse.
+2. Preview completed replays with `tools/dev/finish-replay.ps1 -GameDir <isolated-game-dir>` or `-Replay <name>`.
+   Review the list, then repeat with `-Apply`. Add `-Binaries` in both calls if the replay's runtime is expendable.
+3. Review this iteration's packaging and build folders and any older scratch folders used in the batch. Clear
+   temporary build output and duplicate extracted packages after checking the retained ZIP or the means to rebuild
+   them. Preserve the evidence, saves and checkpoints from completed playtests. Clear superseded caches only after
+   checking which ones the handoff calls for.
+4. Record what was cleared and why any large artifact was kept. A hard-linked DLL may show up under several
+   paths, so the preview's file sizes can exceed the amount of disk space recovered.
+
+Keep this pass inside the branch checkout's `_work` folder. Check resolved paths before moving or removing
+directories. The branch playtest install and shared save library are outside this cleanup scope.
+
 ### Board-load timing
 
 Compare completed replays with the same settings, save, input sequence and equivalent cache conditions.
