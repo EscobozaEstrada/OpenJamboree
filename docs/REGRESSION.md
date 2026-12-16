@@ -283,8 +283,9 @@ To expand a scene's archive preparation, run `tools/nxshader/nxs_archive_coverag
 For a black backdrop that persists after archive preparation, add `--draw-skips` and
 use the same scene and endpoint landmarks. Check its bracketing counters and match
 the camera phase and matchup in both renderers before attributing the difference to
-the renderer. Start the window before the picker music cue. In Raceway, the draw that
-produces the backdrop runs just before the music starts. Rebuild the Raceway shader
+the renderer. Pass `--lead-in 1` to start the window one second before the picker
+music cue. In Raceway, the draw that produces the backdrop runs just before the music
+starts. Rebuild the Raceway shader
 profile with an empty cache and no prior replay files, then verify the first picker
 shows the course behind the characters and still launches a minigame.
 Check that an archive filename and its full path select the same starting landmark and that a

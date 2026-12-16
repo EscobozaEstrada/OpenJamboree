@@ -240,6 +240,9 @@ deps/python/python.exe -I tools/nxshader/nxs_archive_coverage.py <Jamboree.log> 
 For a scene that reuses the current board archive, use an exact `romfs:` path as the start
 marker. Raceway's final minigame picker, for example, opens
 `/stream/SM_BGM_BD00_MGSELECT.dspadpcm.bfstm` before it opens the selected minigame archive.
+Use `--lead-in 1` to include the one-time backdrop draw before that music cue. The
+ending landmark must still occur after the cue. A fixed duration still runs for the
+requested time after the cue.
 
 Add `--draw-skips` to include the cumulative shader, pipeline and target skip deltas
 between the last sample at or before the start and the first sample at or after the

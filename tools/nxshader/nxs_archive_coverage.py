@@ -53,19 +53,24 @@ def draw_skip_bounds(log, start, end):
     }
 
 
-def recommend(log, romfs, scene, seconds=20, until_romfs=None, *, draw_skips=False):
+def recommend(log, romfs, scene, seconds=20, until_romfs=None, *, draw_skips=False, lead_in=0):
+    if not math.isfinite(lead_in) or lead_in < 0:
+        raise ValueError('lead-in must be finite and nonnegative')
     opened = [(float(t), name) for t, name in OPENED.findall(log)]
     landmarks = [(float(t), path) for t, path in ROMFS.findall(log)]
     entry_path = scene if scene.startswith('/') else f'/Archive/{scene}'
-    start = next((t for t, path in landmarks if path == entry_path), None)
-    if start is None:
+    entry = next((t for t, path in landmarks if path == entry_path), None)
+    if entry is None:
         raise ValueError(f'scene did not open in the replay: {scene}')
+    start = entry - lead_in
+    if lead_in and start < float(re.search(STAMP, log, re.MULTILINE)[1]):
+        raise ValueError('replay log starts after the requested lead-in')
     if until_romfs is None:
-        end = start + seconds
+        end = entry + seconds
         if max(map(float, re.findall(STAMP, log, re.MULTILINE))) < end:
             raise ValueError('replay log ends before the requested window')
     else:
-        end = next((t for t, path in landmarks if t > start and path == until_romfs), None)
+        end = next((t for t, path in landmarks if t > entry and path == until_romfs), None)
         if end is None:
             raise ValueError(f'RomFS landmark did not occur after scene entry: {until_romfs}')
     root = (romfs / 'Archive').resolve()
@@ -97,7 +102,8 @@ def recommend(log, romfs, scene, seconds=20, until_romfs=None, *, draw_skips=Fal
         remaining -= covered
     return {
         'scene': scene,
-        'window_s': seconds if until_romfs is None else round(end - start, 3),
+        'window_s': seconds + lead_in if until_romfs is None else round(end - start, 3),
+        **({'lead_in_s': lead_in} if lead_in else {}),
         **({'until_romfs': until_romfs} if until_romfs is not None else {}),
         **({'bracketing_draw_skips': draw_skip_bounds(log, start, end)} if draw_skips else {}),
         'missing_keys': count,
@@ -117,6 +123,8 @@ def main():
     window = parser.add_mutually_exclusive_group()
     window.add_argument('--seconds', type=float, default=20, help='seconds after scene entry (default: 20)')
     window.add_argument('--until-romfs', help='exact RomFS path that ends the window after scene entry')
+    parser.add_argument('--lead-in', type=float, default=0, metavar='SECONDS',
+                        help='include this many seconds before scene entry (default: 0)')
     parser.add_argument('--draw-skips', action='store_true',
                         help='include draw-skip deltas between replay counters that bracket the window')
     args = parser.parse_args()
@@ -125,7 +133,7 @@ def main():
     try:
         report = recommend(args.log.read_text(encoding='utf-8', errors='replace'),
                            args.romfs, args.scene, args.seconds, until_romfs=args.until_romfs,
-                           draw_skips=args.draw_skips)
+                           draw_skips=args.draw_skips, lead_in=args.lead_in)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

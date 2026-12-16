@@ -121,7 +121,7 @@ Evidence within open milestones is recorded separately from the weighted score.
 | Open milestone | Verified so far | Still required |
 | --- | --- | --- |
 | Seven-board visual sweep | The board matrix records Galleria and Raceway evidence plus paired Mega Wiggler and Goomba Lagoon routes | Cover the remaining boards and confirm first-visit scenery and board-specific effects |
-| First-run setup | Packaged setup prepared Raceway, Galleria and Lumber Tumble from local archives. Updated development setup restored the Raceway picker from fresh archive-only preparation. Galleria reached the first-turn prompt and Lumber Tumble reached Free Play results with fewer entry misses. The clean packaged install booted on Vulkan | Repeat clean setup and cache reset across supported routes and hardware and address Galleria's first large hitch |
+| First-run setup | Packaged setup prepared Raceway, Galleria and Lumber Tumble from local archives. Updated development setup restored the Raceway and Goomba Lagoon picker backdrops from archive-only preparation. Galleria reached the first-turn prompt and Lumber Tumble reached Free Play results with fewer entry misses. The clean packaged install booted on Vulkan | Repeat clean setup and cache reset across supported routes and hardware and address Galleria's first large hitch |
 | NVIDIA validation | No errors logged in Galleria entry, Raceway turn five, and Lumber Tumble through results on RTX 4060 Ti | Extend the suite to other representative routes, close reproducible errors, and verify normal play |
 
 #### Core renderer and playtest setup
@@ -255,6 +255,7 @@ moves the transition forward, the main open item and what comes next. Link the p
 | 2026-12-14 | ~50% (49/100) | Archive preparation drew Raceway's turn-10 coin award scenery. The final 1-vs-3 picker still showed black scenery with no missing shaders logged in its selection window. Cookie Cutters finished and the results let the player review the Star Graph, bonus stars and spaces visited. A new Raceway party saved and resumed turn two. | Compare the same picker variant on OpenGL and prepared Vulkan. Finish the restarted party and check the return to Party Plaza. |
 | 2026-12-14 | ~55% (53/100) | The same new Raceway party restored turns two and nine and played all ten turns, the final minigame and the detailed results. Finishing awarded Party Points, one achievement and Pro Rules. After reopening, Party Plaza showed the achievement on the rewards track. | OpenGL drew the track at the equivalent 1-vs-3 picker lineup. Trace the missing Vulkan backdrop and use ordinary rank progression to capture the three locked-board routes. |
 | 2026-12-15 | ~55% (53/100) | Located the pre-picker shader miss and restored Raceway's backdrop through fresh archive-only setup. A targeted two-shader repeat verified the 1-vs-3 image, and the full setup verified the four-player image. | Check the shared preparation on more board routes and GPUs. Continue normal rank progression for the locked boards. |
+| 2026-12-15 | ~55% (53/100) | The shared resident shader preparation restored the Goomba Lagoon turn-two picker backdrop. The coverage report now measures the draw work immediately before a scene cue. | Verify more board effects and locked routes, and repeat the prepared setup on AMD and Intel. |
 
 ## 7. Setting up (Windows)
 
