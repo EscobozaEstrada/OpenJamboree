@@ -22,6 +22,24 @@
 #define _putenv(s) putenv(strdup(s))
 #endif
 
+#ifdef _WIN32
+int swr_prepare_vulkan_pipeline_cache(void){
+#ifdef SWR_HAVE_NVN
+  extern int vk_prepare_pipeline_cache(void);
+  char path[1400];
+  snprintf(path,sizeof path,"NXRT_SHADER_CACHE=%s%s_nvn\\cache",g_exedir,g_exename);
+  if(_putenv(path)) return 1;
+  snprintf(path,sizeof path,"NXRT_VK_CACHE_DIR=%s%s_nvn\\vk",g_exedir,g_exename);
+  if(_putenv(path)) return 1;
+  snprintf(g_exename,sizeof g_exename,"pipeline-setup");
+  return vk_prepare_pipeline_cache();
+#else
+  WARN("Pipeline cache preparation requires the Windows Vulkan preview runtime.\n");
+  return 1;
+#endif
+}
+#endif
+
 #define NVN_SLOTS 2048
 #define NVN_THREADS 96
 u64 g_nvn_lo, g_nvn_hi;                          /* the synthetic range; set by nvn_hook_reserve */

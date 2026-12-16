@@ -292,6 +292,14 @@ driver cache. Confirm the setup list is read, cached shaders are used and the sc
 landmark. Check that a different profile is ignored and that malformed input leaves any existing seed
 and local history intact.
 
+For offline pipeline preparation, repeat `--prewarm-vulkan-pipelines` with overlapping histories
+and add `--compile-vulkan-pipelines`. Verify the first occurrence sets priority, the compiler
+finishes without a game window or guest code, and its separate log counts skipped shaders.
+Compare a fresh Vulkan replay with no seed, a seed list only, and the same list with its compiled
+cache. Keep prepared shaders, checkpoints, timing windows and input landmarks the same. Check the
+cache bytes loaded in the compiled case and verify each capture shows the intended scene. Repeat
+with a different GPU profile or no prepared shaders to check that setup reports failure.
+
 For the Lumber Tumble setup profile, start with an isolated development install and empty
 graphics caches. Run the standard setup script with the profile, then repeat with a duplicate
 archive flag and verify reuse. If testing textures as well, let setup build the pack. Resume

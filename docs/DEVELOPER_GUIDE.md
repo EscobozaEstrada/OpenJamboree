@@ -196,7 +196,9 @@ You can also prepare pipelines using a history from a completed local replay mad
 deps/python/python.exe launcher/prepare.py --data <development-install> --prewarm-vulkan-pipelines <recorded-history.tsv>
 ```
 
-Look beside the replay's driver cache for `pipelines-v1-*.tsv`. Setup installs it as `pipelines-setup.tsv`.
+Look beside the replay's driver cache for `pipelines-v1-*.tsv`. Setup installs matching histories
+as `pipelines-setup.tsv`. Repeat the option to combine routes in priority order. Duplicate rows
+keep their first position, and histories with different renderer profiles cannot be combined.
 At startup Vulkan checks the GPU and dynamic graphics settings recorded in the header, then builds pipelines
 whose shaders are ready. The setup step works without a driver cache. Local pipeline history continues to
 be recorded separately. Older unversioned `pipelines.tsv` still works in an existing install.
@@ -205,6 +207,20 @@ variant from the original cached shader and leaves the shader cache itself untou
 When a vertex and fragment pair needs default values for a missing varying, pipeline creation
 derives the vertex variant from the two stages. Existing histories carry enough information
 to rebuild it, including histories recorded before the fix.
+
+To build a driver cache before launch, close the game and use an isolated Windows Vulkan preview install.
+
+```powershell
+deps/python/python.exe launcher/prepare.py --data <development-install> --prepare-vulkan-preview --prewarm-vulkan-pipelines <recorded-history.tsv> --compile-vulkan-pipelines
+```
+
+This first prepares or reuses the preview shader cache, then starts a windowless Vulkan setup process.
+It compiles recorded pipelines whose shaders are ready, and writes the cache for the local GPU and
+driver. Later launches can use the driver cache alongside the same background prewarm.
+Use `pipeline-setup.log` beside the game executable to check completed entries, missing shaders and
+build failures. A partial build is usable. An incompatible profile or zero completed entries fails
+the opt-in step. Omit the history option to reuse the installed seed. Keep histories and cache
+binaries local.
 
 For a validation run, enable the Vulkan validation layer and give the completed replay to
 the log checker. Use ordered RomFS landmarks to confirm the route reached its intended scene.

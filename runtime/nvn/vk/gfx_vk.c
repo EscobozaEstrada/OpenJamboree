@@ -14,6 +14,7 @@
 #include "vk_astc.h"
 #include "vk_replay.h"
 #include "vk_shader.h"
+#include "vk_pipe.h"
 #include "vk_shot.h"
 #include "vk_flight.h"
 #include "ctl_gfx.h"
@@ -25,6 +26,28 @@
 const char *nxrt_log_path(void);
 _Noreturn void nxrt_die(const char *fmt, ...);
 int vkpc_init(void); void vkpc_shutdown(void); void vkpc_stats(uint64_t *created, uint64_t *saves, uint64_t *bytes, uint64_t *loaded);
+int vkpc_save_now(void);
+int vkpl_prepare_setup(void);
+
+/* One-shot setup uses the same pipeline implementation, without a window, guest code or save files. */
+int vk_prepare_pipeline_cache(void) {
+    vk_dev_opts opts = {0, 1, getenv("NXRT_VK_DEVICE")};
+    if (vk_dev_open(&opts, NULL, 0)) return 1;
+    int result = 1;
+    if (!vkpc_init()) {
+        if (!vksh_init()) {
+            if (!vkpl_init() && !vkpl_prepare_setup()) {
+                if (!vkpc_save_now()) result = 0;
+                else VKRED("pipeline setup: could not save the compiled cache");
+            }
+            vkpl_shutdown();
+            vksh_shutdown();
+        }
+        vkpc_shutdown();
+    }
+    vk_dev_close();
+    return result;
+}
 
 static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
 static int g_window, g_sync_all, g_cpu_effects;

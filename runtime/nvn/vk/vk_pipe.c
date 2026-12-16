@@ -768,10 +768,32 @@ static unsigned __stdcall pw_main(void *a) {
         vkp_graphics(&k, &l);
     }
     if (atomic_fetch_sub(&g_pw.threads, 1) == 1 && !atomic_load(&g_pw.stop))
-        VKLOG("pipeline prewarm done: %llu of %d listed made ahead (%.1f s of creation on 2 background threads), %d skipped (missing cached shaders), "
+        VKLOG("pipeline prewarm done: %llu of %d listed made ahead (%.1f s of creation), %d skipped (missing cached shaders), "
               "the rest there already; %.1f s after start", (unsigned long long)g_st.prewarmed, g_pw.n, g_st.prewarm_ns / 1e9, (int)g_pw.skipped, (now_ns() - g_pw.t0) / 1e9);
     return 0;
 }
+
+int vkpl_prepare_setup(void) {
+    wchar_t path[MAX_PATH];
+    if (!manifest_path(path, MAX_PATH, L"pipelines-setup.tsv"))
+        pw_read(path, "setup seed", 1);
+    if (!g_pw.n) {
+        VKRED("pipeline setup: no compatible entries in pipelines-setup.tsv");
+        return -1;
+    }
+    g_pw.t0 = now_ns();
+    atomic_store(&g_pw.threads, 1);
+    pw_main(NULL);
+    if (!g_st.prewarmed) {
+        VKRED("pipeline setup: no pipelines could be built from the prepared shaders");
+        return -1;
+    }
+    VKLOG("pipeline setup: built %llu of %d listed in %.2f s (%d missing shaders, %llu build failures)",
+          (unsigned long long)g_st.prewarmed, g_pw.n, (now_ns() - g_pw.t0) / 1e9,
+          (int)g_pw.skipped, (unsigned long long)g_st.failed);
+    return 0;
+}
+
 void vkpl_prewarm_start(void) {
     const char *e = getenv("NXRT_VK_PREWARM");
     if (e && *e && !atoi(e)) { VKLOG("pipeline prewarm off (NXRT_VK_PREWARM=0)"); return; }

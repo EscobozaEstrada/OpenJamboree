@@ -220,11 +220,11 @@ def recomp_progress(line):
     return None
 
 
-def run(args, what, scale=None, parse=None):
+def run(args, what, scale=None, parse=None, *, creationflags=0):
     """runs a step; with scale=(start, end), its own progress lines (or what parse(line) reads from its output) are
     passed on mapped into that range"""
     p = subprocess.Popen(args, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         encoding='utf-8', errors='replace', bufsize=1)
+                         encoding='utf-8', errors='replace', bufsize=1, creationflags=creationflags)
     tail = []
     for line in p.stdout:
         line = line.rstrip('\r\n')
@@ -293,47 +293,61 @@ def gamepads():
         subprocess.run([PY, '-u', '-I', os.path.join(HERE, 'tools', 'get_deps.py'), 'sdl3'], cwd=HERE)
 
 
-def install_pipeline_seed(source, games):
-    """Stage a pipeline history recorded by this port for a compatible GPU profile."""
-    limit = 16 << 20
+def read_pipeline_seed(source, limit):
     with open(source, 'rb') as stream:
         data = stream.read(limit + 1)
     if len(data) > limit:
-        raise ValueError('pipeline list exceeds 16 MiB')
+        raise ValueError('pipeline histories exceed 16 MiB')
     profile, separator, records = data.partition(b'\n')
-    match = re.fullmatch(rb'# OpenJamboree pipelines v1 [0-9a-f]{4,8}-[0-9a-f]{4,8}-[0-9a-f]{3} ([1-9][0-9]{0,3})', profile.removesuffix(b'\r'))
+    profile = profile.removesuffix(b'\r')
+    match = re.fullmatch(rb'# OpenJamboree pipelines v1 [0-9a-f]{4,8}-[0-9a-f]{4,8}-[0-9a-f]{3} ([1-9][0-9]{0,3})', profile)
     if not separator or not match:
         raise ValueError('select a versioned pipeline history recorded by this renderer')
     key_length = int(match[1]) * 2
     desc = re.compile(rb'[0-9a-f]{16}(?:/v[0-9a-f]{1,8}:[012]{0,32})?(?:/f[0-9]{1,3})?(?:/t[1-9a-f][0-9a-f]{0,15})?')
-    count = 0
+    entries = []
     for line in records.split(b'\n'):
         record = line.removesuffix(b'\r')
         fields = record.split(b'\t')
         if fields[0] == b'C' and len(fields) == 2 and re.fullmatch(rb'[0-9a-f]{16}', fields[1]):
-            count += 1
+            entries.append(record)
         elif (fields[0] == b'G' and len(fields) == 7 and len(record) < 2047
               and (fields[1] != b'-' or fields[5] != b'-')
               and all(item == b'-' or desc.fullmatch(item) for item in fields[1:6])
               and len(fields[6]) <= key_length and len(fields[6]) % 2 == 0
               and re.fullmatch(rb'[0-9a-f]*', fields[6])):
-            count += 1
+            entries.append(record)
         elif record:
             raise ValueError('invalid pipeline history row')
-    if not count:
+    if not entries:
         raise ValueError('pipeline history is empty')
+    return profile, entries, len(data)
+
+
+def install_pipeline_seed(sources, games):
+    """Stage compatible local histories in priority order, with each pipeline listed once."""
+    remaining = 16 << 20
+    profile = None
+    entries = {}
+    for source in sources:
+        header, records, size = read_pipeline_seed(source, remaining)
+        if profile is not None and header != profile:
+            raise ValueError('pipeline histories have different renderer profiles')
+        profile = header
+        remaining -= size
+        entries.update(dict.fromkeys(records))
     folder = os.path.join(games, GAME + '_nvn', 'vk')
     os.makedirs(folder, exist_ok=True)
     pending = None
     try:
         with tempfile.NamedTemporaryFile(dir=folder, prefix='pipelines-', suffix='.tmp', delete=False) as stream:
             pending = stream.name
-            stream.write(data)
+            stream.write(b'\n'.join([profile, *entries]) + b'\n')
         os.replace(pending, os.path.join(folder, 'pipelines-setup.tsv'))
     finally:
         if pending and os.path.exists(pending):
             os.unlink(pending)
-    say(f'Prepared a local seed list with {count} Vulkan pipelines.')
+    say(f'Prepared a local seed list with {len(entries)} Vulkan pipelines.')
 
 
 def prepare_vulkan_shaders(root, games, archives, scale):
@@ -347,7 +361,7 @@ def prepare_vulkan_shaders(root, games, archives, scale):
     run(args, 'Preparing Vulkan shaders', scale=scale)
 
 
-def prepare_vulkan_preview(data, games, build):
+def prepare_vulkan_preview(data, games, build, *, finish=1.0):
     root = build.get('source', {}).get('folder') or os.path.join(data, 'dump')
     if not os.path.isfile(os.path.join(root, 'exefs', 'main')) or not os.path.isdir(os.path.join(root, 'romfs')):
         fail('Game files are missing. Set up the game again from your copy.')
@@ -360,13 +374,13 @@ def prepare_vulkan_preview(data, games, build):
             chain = stream.read().strip()
         with open(receipt, encoding='utf-8') as stream:
             if chain and stream.read().splitlines() == [version, chain]:
-                progress(1.0, 'Vulkan shaders already prepared')
+                progress(finish, 'Vulkan shaders already prepared')
                 return
     except (OSError, ValueError):
         pass
 
     progress(0, 'Preparing Vulkan shaders for first play')
-    prepare_vulkan_shaders(root, games, VULKAN_PREVIEW_ARCHIVES, (0.01, 0.99))
+    prepare_vulkan_shaders(root, games, VULKAN_PREVIEW_ARCHIVES, (0.01, finish - 0.01))
     with open(chain_file, encoding='utf-8') as stream:
         chain = stream.read().strip()
     if not chain:
@@ -380,10 +394,25 @@ def prepare_vulkan_preview(data, games, build):
     finally:
         if temp and os.path.exists(temp):
             os.unlink(temp)
-    progress(1.0, 'Vulkan shaders ready')
+    progress(finish, 'Vulkan shaders ready')
 
 
-def finish_setup(root, games, vulkan_archives, texture_archives, status, pipeline_seed=None):
+def finish_pipeline_setup(games, seed, compile_cache):
+    if seed:
+        try:
+            install_pipeline_seed(seed, games)
+        except (OSError, ValueError) as error:
+            fail(f'Preparing Vulkan pipelines failed. {error}')
+    if compile_cache:
+        history = os.path.join(games, GAME + '_nvn', 'vk', 'pipelines-setup.tsv')
+        if not os.path.isfile(history):
+            fail('Select a local history with --prewarm-vulkan-pipelines before compiling the cache.')
+        progress(0.995, 'Compiling Vulkan pipelines for this GPU')
+        run([os.path.join(games, GAME + '.exe'), '--prepare-vulkan-pipeline-cache'],
+            'Compiling Vulkan pipelines', creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def finish_setup(root, games, vulkan_archives, texture_archives, status, pipeline_seed=None, compile_cache=False):
     if vulkan_archives:
         prepare_vulkan_shaders(root, games, vulkan_archives, (0.97, 0.982 if texture_archives else 0.995))
     if texture_archives:
@@ -395,11 +424,7 @@ def finish_setup(root, games, vulkan_archives, texture_archives, status, pipelin
         for archive in texture_archives:
             args.extend(('--archive', archive))
         run(args, 'Preparing Vulkan textures', scale=(0.982, 0.995))
-    if pipeline_seed:
-        try:
-            install_pipeline_seed(pipeline_seed, games)
-        except (OSError, ValueError) as error:
-            fail(f'Preparing Vulkan pipelines failed. {error}')
+    finish_pipeline_setup(games, pipeline_seed, compile_cache)
     progress(1.0, status)
 
 
@@ -418,9 +443,13 @@ def main():
                     help='prepare Vulkan shaders for an experimental gameplay route')
     ap.add_argument('--prewarm-vulkan-textures', metavar='ARCHIVE', action='append',
                     help='prepare Vulkan textures from this local RomFS archive (repeat for more archives)')
-    ap.add_argument('--prewarm-vulkan-pipelines', metavar='HISTORY',
-                    help='install a local versioned Vulkan pipeline history for the next launch')
+    ap.add_argument('--prewarm-vulkan-pipelines', metavar='HISTORY', action='append',
+                    help='install local versioned pipeline histories, in priority order if repeated')
+    ap.add_argument('--compile-vulkan-pipelines', action='store_true',
+                    help='compile the staged pipeline history locally before leaving Windows preview setup')
     a = ap.parse_args()
+    if a.compile_vulkan_pipelines and not WIN:
+        ap.error('--compile-vulkan-pipelines requires the Windows Vulkan preview runtime')
     profile_archives = VULKAN_SHADER_PROFILES.get(a.prewarm_vulkan_profile, ())
     vulkan_archives = tuple(dict.fromkeys(profile_archives + tuple(a.prewarm_vulkan or ())))
     if not a.prepare_vulkan_preview:
@@ -441,7 +470,11 @@ def main():
     if a.prepare_vulkan_preview:
         if not old or not os.path.isfile(exe) or not os.path.isfile(module):
             fail('Set up the game before preparing Vulkan shaders.')
-        prepare_vulkan_preview(data, games, old)
+        more_work = a.prewarm_vulkan_pipelines or a.compile_vulkan_pipelines
+        prepare_vulkan_preview(data, games, old, finish=0.99 if more_work else 1.0)
+        if more_work:
+            finish_pipeline_setup(games, a.prewarm_vulkan_pipelines, a.compile_vulkan_pipelines)
+            progress(1.0, 'Vulkan graphics ready')
         return
 
     # 0) the copy: a folder is used where it is; a package is checked with the keys, in seconds
@@ -526,7 +559,7 @@ def main():
             if old.get('release') != release():
                 old['release'] = release(); write_marker(marker, old)
             finish_setup(root, games, vulkan_archives, a.prewarm_vulkan_textures,
-                         'Already built', a.prewarm_vulkan_pipelines)
+                         'Already built', a.prewarm_vulkan_pipelines, a.compile_vulkan_pipelines)
             return
         # only the runtime is new (a release that changed nothing in the game code): put it in, no recompile
         shutil.copy2(runtime, exe)
@@ -534,7 +567,7 @@ def main():
         old['release'] = release()
         write_marker(marker, old)
         finish_setup(root, games, vulkan_archives, a.prewarm_vulkan_textures,
-                     'Updated the game runtime', a.prewarm_vulkan_pipelines)
+                     'Updated the game runtime', a.prewarm_vulkan_pipelines, a.compile_vulkan_pipelines)
         return
     check_launcher(a.data, True)
     try: os.remove(os.path.join(games, VULKAN_PREVIEW_RECEIPT))
@@ -575,7 +608,7 @@ def main():
     write_marker(marker, {'source': source, 'main_sha256': h, 'version': ver, 'code': code_key, 'runtime': rt_hash,
                           'build': BUILD_VERSION, 'release': release()})
     finish_setup(root, games, vulkan_archives, a.prewarm_vulkan_textures,
-                 'Ready', a.prewarm_vulkan_pipelines)
+                 'Ready', a.prewarm_vulkan_pipelines, a.compile_vulkan_pipelines)
 
 
 if __name__ == '__main__':
