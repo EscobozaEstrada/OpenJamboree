@@ -211,6 +211,19 @@ where OpenGL fails to complete the route. Record the evidence and owner agreemen
    gameplay and visual coverage are in place. Verify the release candidate and get owner sign-off
    before changing the default renderer.
 
+#### Milestone batches
+
+On `feat/vulkan-nvn`, a brief request such as "Continue", "continue the next batch", or "keep going"
+means resume the current milestone batch from the handoff. If that batch is complete, select the next
+priority from the iteration order above. Group related implementation, playtests and documentation
+around a verifiable outcome, such as a matched renderer timing baseline across several routes.
+
+Work through the batch in one turn. Make routine choices as needed, send progress updates, and record
+completed work and evidence in the handoff so an interruption can resume at the next unfinished step.
+If a task is blocked, keep going on the independent tasks. Finish with verification, the progress
+scorecard, and the feature-branch update. Ask the owner only for decisions or approvals that are
+needed to proceed, or when a remaining dependency requires their help.
+
 ### 6.3 Progress updates
 
 After each major Vulkan iteration, refresh the scorecard and add a row below, even when the estimate stays

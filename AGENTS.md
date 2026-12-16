@@ -56,6 +56,10 @@ After each major Vulkan iteration, update the [Vulkan progress scorecard](docs/P
 and its progress history. Give the owner the rough percentage, the verified milestone or finding, the main
 open item and the next step. Report progress even when the percentage stays the same.
 
+On `feat/vulkan-nvn`, treat "continue", "continue the next batch", and similar requests as instructions
+to resume the next [milestone batch](docs/PLAN_NATIVE_GPU.md#milestone-batches). Carry the batch through
+implementation, validation, and the branch update in the same turn where possible.
+
 ## What must never be committed (public repo)
 
 `.gitignore` blocks these; still check `git status` and the staged file list before every commit:
