@@ -625,6 +625,7 @@ int swr_main(int argc, char** argv){
   pm_init(&g_vt_m);
   g_vt_mi=1;
   LOG("SwitchRecomp - %s (runtime %s, built %s)\n",g_exename,SWR_RUNTIME_VERSION,__DATE__);
+  { extern void host_present_trace_init(void); host_present_trace_init(); }
   log_header();
   extern int g_edenvk_want, gpu_nvn_wanted(void);
   g_speed_available=!g_edenvk_want && !gpu_nvn_wanted();

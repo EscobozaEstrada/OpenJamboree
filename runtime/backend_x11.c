@@ -181,7 +181,11 @@ int backend_gl_create(void){
 
 void* backend_gl_proc(const char* n){ return (void*)glXGetProcAddressARB((const GLubyte*)n); }
 
-void backend_gl_swap(void){ glXSwapBuffers(dpy,win); }
+void backend_gl_swap(void){
+  extern void host_present_trace(const char*);
+  glXSwapBuffers(dpy,win);
+  host_present_trace("opengl");
+}
 
 /* each compile thread takes the next shared context */
 int backend_gl_worker_current(void){

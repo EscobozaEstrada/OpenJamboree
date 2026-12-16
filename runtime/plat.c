@@ -24,6 +24,8 @@ __thread void* tls_thread;
 int g_verbose = 1;
 static FILE* g_logf;
 static PMutex g_logm; static int g_logm_ok;
+static u64 g_log_start;
+static FILE* g_host_presents;
 
 __thread FILE* g_log_redirect;   /* redirect for the threads.txt dumps so they don't end up in the log, it's per
                                     thread so the other threads keep logging like normal */
@@ -31,9 +33,9 @@ void logf_(int lvl, const char* fmt, ...){
   if(!g_logm_ok){ pm_init(&g_logm); g_logm_ok=1; }
   char buf[2048]; va_list ap; va_start(ap,fmt); vsnprintf(buf,sizeof buf,fmt,ap); va_end(ap);
   { FILE* rf=g_log_redirect; if(rf){ fputs(buf,rf); return; } }
-  static u64 t0; u64 now=plat_ns(); if(!t0) t0=now;
-  char tb[24]; snprintf(tb,sizeof tb,"[%7.2f] ",(double)(now-t0)/1e9);
   pm_lock(&g_logm);
+  u64 now=plat_ns(); if(!g_log_start) g_log_start=now;
+  char tb[24]; snprintf(tb,sizeof tb,"[%7.2f] ",(double)(now-g_log_start)/1e9);
   if(!g_logf){ char p[1200]; snprintf(p,sizeof p,"%s%s.log",g_exedir,g_exename[0]?g_exename:"switchrecomp");
     /* the last run's log stays as <name>.prev.log: starting again after a crash must not erase what it said */
     if(g_exename[0]){ char q[1220]; snprintf(q,sizeof q,"%s%s.prev.log",g_exedir,g_exename); remove(q); rename(p,q); }
@@ -41,6 +43,23 @@ void logf_(int lvl, const char* fmt, ...){
   if(g_logf){ static int bol=1; if(bol) fputs(tb,g_logf); fputs(buf,g_logf); size_t L=strlen(buf); bol= L && buf[L-1]=='\n'; fflush(g_logf); }
   if(lvl<=1 || g_verbose>=2) fputs(buf,stderr);
   pm_unlock(&g_logm);
+}
+
+/* Use the log's clock so scene landmarks can be compared without matching guest frame counters. */
+void host_present_trace_init(void){
+  const char* enabled=getenv("SWR_TRACE_PRESENTS");
+  if(!enabled || strcmp(enabled,"1")) return;
+  char path[1200];
+  snprintf(path,sizeof path,"%shost-presents.csv",g_exedir);
+  g_host_presents=fopen(path,"w");
+  if(g_host_presents) fputs("ms,renderer\n",g_host_presents);
+  else WARN("present trace: could not open host-presents.csv\n");
+}
+
+/* Each window backend writes from its present thread. The standard exit flushes open streams. */
+void host_present_trace(const char* renderer){
+  if(!g_host_presents) return;
+  fprintf(g_host_presents,"%.3f,%s\n",(plat_ns()-g_log_start)/1e6,renderer);
 }
 
 void fatal(const char* fmt, ...){

@@ -105,6 +105,12 @@ window. Inspect a matching gameplay landmark before comparing timing results acr
 `--offset 10 --seconds 10` to measure later gameplay. Explicit `--offset 0` must match the default
 report. Negative and nonfinite offsets and windows extending beyond the recorded presents must fail.
 
+For cross-renderer timings, run `deps/python/python.exe -m unittest discover -s tools/dev -p 'test_measure_vk_replay.py'`.
+Use `SWR_TRACE_PRESENTS=1` with the same build and checkpoint in both renderers. Check that each trace
+has one renderer and covers the same archive-relative windows, then measure with `--host-presents`.
+Use separate replay folders and keep first-run and repeat caches distinct in the report. Clear the
+setting and check that a new replay creates no host trace.
+
 For a Windows Vulkan preview package check, build with `-VulkanPreview` and unpack the ZIP in an empty folder.
 Compare its files with `release-files.txt` and check for game data, logs and caches before adding local fixtures.
 Run the packaged SPIRV-Tools with the SDK and development directories removed from `PATH`. Prepare a route

@@ -19,6 +19,7 @@ Last updated 2026-12-16. Keep this table current with every change (see `AGENTS.
 | Vulkan longer board routes | Raceway completed a new 10-turn party with save restores at turns two and nine. It reached detailed results, awarded Party Points and unlocked Pro Rules. Goomba Lagoon returned from its first minigame to a playable turn two at High Tide. See the board sweep in section 9. |
 | Vulkan first-visit scenery | The optional Wiggler and Goomba Lagoon profiles restored early turn-one terrain and water. The shared shader preparation drew the minigame picker backdrop in Raceway, Goomba Lagoon and Mega Wiggler's Tree Party. Raceway preparation also drew the coin award scenery (bug 40). |
 | Vulkan first-visit pacing | With shader files prefetched, whole graphics pipeline lookup and creation is the largest measured draw cost on Galleria's slowest entry frame. See bug 54. |
+| Vulkan performance comparison | A shared trace can now measure OpenGL and Vulkan at the same point in a replay. The initial Raceway repeat showed similar typical intervals and a longer Vulkan hitch during the sampled turn-five gameplay window. See bug 49. |
 | Vulkan whole-pipeline creation | The optional draw pipeline worker shortened the longest Galleria entry gap in both launch orders on RTX 4060 Ti. The repeat gained 43 ms, and the recorder still waited 422 ms for compiler jobs across the entry window. See bugs 54 and 60. |
 | Vulkan shader preparation | Windows can optionally prepare shader modules and descriptor set layouts from registered keys before first use. See bug 54. |
 | Vulkan ASTC pack | The optional RAM snapshot expands compact opaque levels directly into BC3 blocks. Entries appended during play still read from disk. See bug 47. |
@@ -1110,6 +1111,14 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
 - Samples during the later pause repeatedly landed in recompiled game code and its vector-instruction
   helpers, in Windows, and in Vulkan texture staging (bug 50). Samples include blocked threads, so
   use the independent CPU timer to estimate active work.
+- The cross-renderer host trace on RTX 4060 Ti captured one fresh replay and one repeat per renderer
+  from the same turn-five checkpoint. On the repeats, the longest gap in the first eight seconds
+  after archive open was 446 ms on OpenGL and 264 ms on Vulkan. In seconds 11–18, the median was
+  about 16.7 ms on both and the longest gaps were 35 ms on OpenGL and 193 ms on Vulkan.
+  The warm Vulkan entry logged no new skipped draws in the measured window. Its slow-frame log showed
+  texture uploads and pool copies on the late entry pause. The first Vulkan replay skipped scenery draws
+  while shaders translated, so its frame timings represent a different workload. Retest with prepared
+  preview shaders, repeat each condition, and extend to the other release routes.
 
 ### Bug 50: default Vulkan texture uploads still scan for optional BC1 hints (fixed)
 
@@ -1505,6 +1514,17 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
   Raceway. The repeat completed its last minigame and reached the awards. The trigger for
   the first stall remains unknown.
 
+### Bug 63: first Vulkan Play waits several minutes for shader preparation (open)
+
+- On Windows preview 1.0.7-preview.21 and the RTX 4060 Ti test system, Play took 330.5 seconds to open the
+  game window from an empty shader cache. Setup processed 41 local archives for five profiles before
+  starting the game. Repeat Play reused the cache and opened the window in about one second.
+- The Wiggler board archive opened 87.8 seconds into the separate gameplay replay, after the intro and
+  timed menu navigation. Measure board loads separately from shader setup and navigation.
+- Before enabling Vulkan by default, reduce the wait on the Play path. Measure time to the game window
+  and to the first playable scene from a clean install and after a reset. Verify that faster preparation
+  still draws the first-visit scenery and minigame pickers and preserves cancellation and OpenGL recovery.
+
 ## 3. Features added
 
 - The Windows playtest builder and background runner select the current branch's dedicated install.
@@ -1662,6 +1682,7 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
   Vulkan texture I/O. `NXRT_VK_SHOT_WINDOW=1` adds a `.window.png` for the same present as each requested source capture.
 | Env var | Effect |
 | --- | --- |
+| `SWR_TRACE_PRESENTS=1` | writes successful host present times to `host-presents.csv` on the log clock for OpenGL and native Vulkan |
 | `SWR_LOAD_TIMING=1` | records slow RomFS reads and lock waits (25 ms), NVN pool initialization (5 ms), and Vulkan work outside replay on slow frames |
 | `SWR_GUEST_TIMING=1` | records CPU usage and time in NVN and guest syscalls between the same thread's presents (50 ms or longer) |
 | `SWR_GUEST_FOCUS=<RomFS path substring>` | traces main-thread waits after the first matching extracted RomFS read and samples the main thread on Windows |
@@ -1826,6 +1847,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
+| 2026-12-16 | Roll 'em Raceway turn five, shared timing trace (RTX 4060 Ti, background) | Four runs used the same runtime, checkpoint, and input schedule. Both renderers reached Bowser's turn and drew the course. Each renderer ran once with a fresh replay cache and once with its cache retained. The first Vulkan run skipped scenery draws during entry. The Vulkan repeat drew the board and showed a longer gameplay pause than the OpenGL repeat in the sampled window. | Cross-renderer timing verified on one route. Release comparison and treatment of remaining hitches are open. |
 | 2026-12-16 | Windows Vulkan preview 1.0.7-preview.21, Mega Wiggler's Tree Party (RTX 4060 Ti, background) | First Play prepared 4,581 shaders from 41 archives and reached the game window in 5 minutes 31 seconds. Wiggler's terrain, water and first-turn minigame picker backdrop were visible. Repeat Play skipped preparation. A reset of the published cache rebuilt the full shader set. A missing archive stopped Vulkan setup, and OpenGL then started cleanly. | Packaged first Play, repeat Play, cache reset and OpenGL recovery verified on RTX 4060 Ti. |
 | 2026-12-11 | Raceway shader object preparation (RTX 4060 Ti, background) | The prepared shader and texture caches started with an empty application pipeline cache and no saved history. The replay drew the turn-five item balloons and continued to Bowser's dice prompt. | Second route verified with shader preparation enabled. |
 | 2026-12-14 | Goomba Lagoon turn-two High Tide (RTX 4060 Ti, background) | Vulkan played the first board minigame and returned to the board at High Tide with water, platforms and a playable turn-two prompt visible. OpenGL restored the captured turn-two save and drew the same tide state during CPU movement. | Turn-two High Tide and checkpoint restore verified. The tide-change animation still needs a matched capture. |
@@ -1978,6 +2000,9 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
 | M12 | Xbox and Switch board and balloon buttons | Switch between physical Xbox and Switch Pro pads while each menu is open. Check A for Dice Block or the balloon destination, X for Look Around, and Y for Board. | pending |
 
 ## 8. Next steps
+
+- Track the first Vulkan Play delay separately from in-game loading. Reduce it before enabling Vulkan
+  by default, and retest first-visit graphics and recovery with empty caches (bug 63).
 
 The [Vulkan roadmap](PLAN_NATIVE_GPU.md#6-what-finished-looks-like) defines the finish criteria and
 tracks the rough percentage after each major iteration.

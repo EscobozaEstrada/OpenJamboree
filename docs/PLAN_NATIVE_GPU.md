@@ -200,6 +200,9 @@ where OpenGL fails to complete the route. Record the evidence and owner agreemen
    sessions and representative validation. Record GPU, driver, package revision and settings.
 4. **Close first-run and release performance checks.** Verify clean and reset caches from the
    player's install. Compare Vulkan and OpenGL on a board, an active minigame and Party Plaza.
+   Reduce the several-minute wait before the Vulkan game window opens
+   ([bug 63](JAMBOREE_PORT.md#bug-63-first-vulkan-play-waits-several-minutes-for-shader-preparation-open)).
+   Report setup delay separately from board loading.
    Fix stalls during the earlier phases when they block progression, hide required graphics,
    or make an ordinary route unplayable. Record other timing findings for this phase.
 5. **Tune remaining performance bottlenecks and finish release checks.** Use the broader coverage
@@ -258,6 +261,7 @@ moves the transition forward, the main open item and what comes next. Link the p
 | 2026-12-15 | ~55% (53/100) | The shared resident shader preparation restored the Goomba Lagoon turn-two picker backdrop. The coverage report now measures the draw work immediately before a scene cue. | Verify more board effects and locked routes, and repeat the prepared setup on AMD and Intel. |
 | 2026-12-15 | ~55% (53/100) | Fresh Vulkan preparation drew the Wiggler picker, and the route finished Sled to the Edge and showed Wiggler's Big Move on turn two. OpenGL restored the resulting checkpoint. | Finish the remaining board effects and locked routes, and repeat the prepared setup on AMD and Intel. |
 | 2026-12-16 | ~55% (53/100) | Packaged Play now prepares the covered shader profiles automatically. From an empty cache, the preview prepared 4,581 shaders and drew Wiggler's playable first turn and minigame picker. Repeat Play skipped preparation, and a published cache reset rebuilt the same shader set. OpenGL started after a forced preparation failure. | Verify first visits and first-load pacing on more routes and GPUs. The first-run milestone remains open. |
+| 2026-12-16 | ~55% (53/100) | Recorded OpenGL and Vulkan at matching Raceway landmarks using a shared clock. On the cache repeats, both had typical frame intervals near 16.7 ms during turn-five gameplay. Vulkan had a longer presentation gap during that window. Logged the five-and-a-half-minute first-Play wait separately. | Repeat with preview-prepared shaders, extend timing to Minigame Bay and Party Plaza, and reduce the first-Play setup delay (bug 63). |
 
 ## 7. Setting up (Windows)
 

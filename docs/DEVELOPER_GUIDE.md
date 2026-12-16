@@ -600,8 +600,21 @@ tools/dev/finish-replay.ps1 -Replay minigame-bay-20261127-001232143 -Binaries -A
 
 ### Board-load timing
 
-Compare completed Vulkan replays with the same settings, save, input sequence and cache seeds. Use
-`measure-vk-replay.py` with the exact archive from the log.
+Compare completed replays with the same settings, save, input sequence and equivalent cache conditions.
+Set `SWR_TRACE_PRESENTS=1` for the same build on OpenGL and native Vulkan, then use the exact archive
+from the log:
+
+```powershell
+deps/python/python.exe tools/dev/measure-vk-replay.py --host-presents --archive /Archive/bd~bd04.nx.bea _work/opengl _work/vulkan
+```
+
+The host trace measures when the graphics API returns from a successful presentation call. It uses the
+same clock as the archive log, whose timestamps are rounded to 10 ms. Check the captured gameplay to
+confirm what actually rendered. Record entry and later gameplay separately, and flag a run if the
+renderer skipped scene draws. The timestamps describe presentation calls and leave display latency
+and the first playable frame to separate checks.
+
+For the legacy Vulkan guest-pacing trace, leave off `--host-presents`:
 
 ```powershell
 deps/python/python.exe tools/dev/measure-vk-replay.py --archive /Archive/bd~bd04.nx.bea _work/control _work/candidate

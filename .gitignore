@@ -21,6 +21,7 @@ screenshots/
 # addresses inside the game's code
 *.hints
 threads.txt
+host-presents.csv
 shader_*.glsl
 *.log
 *.log.*

@@ -362,7 +362,10 @@ void* backend_gl_proc(const char* n){
   if(!p || p==(void*)1 || p==(void*)2 || p==(void*)3 || p==(void*)-1){ static HMODULE gl; if(!gl) gl=LoadLibraryA("opengl32.dll"); p=(void*)GetProcAddress(gl,n); }
   return p; }
 
-void backend_gl_swap(void){ SwapBuffers(g_hdc); }
+void backend_gl_swap(void){
+  extern void host_present_trace(const char*);
+  if(SwapBuffers(g_hdc)) host_present_trace("opengl");
+}
 
 /* each compile thread takes the next shared context */
 int backend_gl_worker_current(void){ int k=__atomic_fetch_add(&g_wnext,1,__ATOMIC_ACQ_REL); return k<10 && g_wctx[k] && wglMakeCurrent(g_hdc,g_wctx[k]); }

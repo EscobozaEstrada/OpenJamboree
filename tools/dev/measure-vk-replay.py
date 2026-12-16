@@ -2,7 +2,7 @@
 # Licensed under the GNU Affero General Public License v3.0, see LICENSE.txt and NOTICE.txt.
 # Forks and derived works have to keep the credit to SwitchRecomp by MZ Labs and the startup screen.
 
-"""Measure Vulkan present intervals after a named RomFS archive opens."""
+"""Measure guest Vulkan or host renderer present intervals after an archive opens."""
 
 import argparse
 from bisect import bisect_left, bisect_right
@@ -39,12 +39,7 @@ def counter_deltas(pattern, names, log, start, end):
     return {name: round(last - first, 1) for name, first, last in zip(names, before, after)}
 
 
-def measure(replay, archive, seconds, offset=0, pipeline_work=False):
-    log = (replay / 'Jamboree.log').read_text(encoding='utf-8', errors='replace')
-    opened = re.search(STAMP + r'romfs: ' + re.escape(archive) + r' \(', log, re.MULTILINE)
-    if opened is None:
-        raise ValueError(f'archive did not open: {archive}')
-    entry_ms = float(opened[1]) * 1000
+def read_guest_presents(replay, log):
     with (replay / 'frames.csv').open(encoding='utf-8-sig', newline='') as stream:
         try:
             rows = [(int(row['n']), float(row['ms'])) for row in csv.DictReader(stream)]
@@ -64,9 +59,36 @@ def measure(replay, archive, seconds, offset=0, pipeline_work=False):
     spread = max(offsets) - min(offsets)
     if spread > 40:
         raise ValueError(f'frame-pacing clock offsets disagree by {spread:.1f} ms')
-    clock_offset = statistics.median(offsets)
+    return list(presents.values()), statistics.median(offsets), {'clock_spread_ms': round(spread, 2)}
 
-    timestamps = list(presents.values())
+
+def read_host_presents(replay):
+    with (replay / 'host-presents.csv').open(encoding='utf-8-sig', newline='') as stream:
+        try:
+            rows = [(float(row['ms']), row['renderer']) for row in csv.DictReader(stream)]
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError('host-presents.csv needs numeric ms and renderer columns') from error
+    renderers = {renderer for _, renderer in rows}
+    if renderers not in ({'opengl'}, {'vulkan'}):
+        raise ValueError('expected exactly one supported renderer in host-presents.csv')
+    timestamps = [stamp for stamp, _ in rows]
+    if not all(math.isfinite(stamp) and stamp >= 0 for stamp in timestamps) or any(
+        stamp <= previous for previous, stamp in zip(timestamps, timestamps[1:])
+    ):
+        raise ValueError('expected finite, increasing host present timestamps')
+    return timestamps, 0, {'renderer': renderers.pop()}
+
+
+def measure(replay, archive, seconds, offset=0, pipeline_work=False, host_presents=False):
+    log = (replay / 'Jamboree.log').read_text(encoding='utf-8', errors='replace')
+    opened = re.search(STAMP + r'romfs: ' + re.escape(archive) + r' \(', log, re.MULTILINE)
+    if opened is None:
+        raise ValueError(f'archive did not open: {archive}')
+    entry_ms = float(opened[1]) * 1000
+    if host_presents:
+        timestamps, clock_offset, metadata = read_host_presents(replay)
+    else:
+        timestamps, clock_offset, metadata = read_guest_presents(replay, log)
     start = entry_ms - clock_offset + offset * 1000
     end = start + seconds * 1000
     if timestamps[0] >= start or timestamps[-1] < end:
@@ -85,8 +107,10 @@ def measure(replay, archive, seconds, offset=0, pipeline_work=False):
         'p95_ms': round(gaps[math.ceil(len(gaps) * .95) - 1], 2),
         'max_gap_ms': round(gaps[-1], 2),
         'gaps_over_50_ms': sum(gap > 50 for gap in gaps),
-        'clock_spread_ms': round(spread, 2),
+        **metadata,
     }
+    if host_presents:
+        report['presents_per_second'] = round(1000 * len(gaps) / sum(gaps), 2)
     if offset:
         report['offset_s'] = offset
     if pipeline_work:
@@ -106,7 +130,8 @@ def main():
     parser.add_argument('--offset', type=float, default=0, help='seconds from archive open to window start (default: 0)')
     parser.add_argument('--seconds', type=float, default=20, help='window duration in seconds (default: 20)')
     parser.add_argument('--pipeline-work', action='store_true', help='include any logged pipeline counter deltas')
-    parser.add_argument('replays', nargs='+', type=Path, help='folders containing Jamboree.log and frames.csv')
+    parser.add_argument('--host-presents', action='store_true', help='read host-presents.csv instead of guest frames.csv')
+    parser.add_argument('replays', nargs='+', type=Path, help='folders containing Jamboree.log and a present CSV')
     args = parser.parse_args()
     if not math.isfinite(args.offset) or args.offset < 0:
         parser.error('--offset must be finite and nonnegative')
@@ -115,7 +140,8 @@ def main():
     reports = []
     for replay in args.replays:
         try:
-            reports.append(measure(replay, args.archive, args.seconds, args.offset, args.pipeline_work))
+            reports.append(measure(replay, args.archive, args.seconds, args.offset, args.pipeline_work,
+                                   host_presents=args.host_presents))
         except (OSError, ValueError) as error:
             parser.error(f'{replay}: {error}')
     print(json.dumps(reports, indent=2))

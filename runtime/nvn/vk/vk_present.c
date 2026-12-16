@@ -13,6 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+void host_present_trace(const char *renderer);
+
 enum { PQ = 4, NFR = 3, MAXIMG = 8, TRING = 256, STAT_N = 300 };
 typedef struct { uint64_t serial, wait_value; double period; int crop[4], has_crop, flip; uint64_t t_enq, frame; char *window_shot; } pq_item;
 typedef struct { VkCommandPool pool; VkCommandBuffer cb; VkSemaphore acq; VkFence fence; VkDescriptorSet ds; int used; } frame_t;
@@ -287,6 +289,7 @@ static int present_one(const pq_item *it) {
     r = vkQueueSubmit2(g_vk.q, 1, &si, f->fence);
     VkResult pr = r == VK_SUCCESS ? vkQueuePresentKHR(g_vk.q, &pi) : r;
     ReleaseSRWLockExclusive(&g_vk.qlock);
+    if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) host_present_trace("vulkan");
     f->used = r == VK_SUCCESS;
     if (r != VK_SUCCESS) { VKRED("present submit failed (%d)", r); vk_lost("a present", r); return -1; }
     if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) g_p.stale = 1;
