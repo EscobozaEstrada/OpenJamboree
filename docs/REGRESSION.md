@@ -112,6 +112,13 @@ from the unpacked launcher and check that an off-screen replay can translate sha
 Also build the standard package with a Vulkan library present in the checkout and verify it has no Vulkan helpers
 or native Vulkan renderer.
 
+For automatic preview preparation, run `deps/python/python.exe -m unittest launcher.test_prepare`. In the
+unpacked preview, set up an isolated game, choose Vulkan and start with empty graphics caches. Verify Play
+creates the shader receipt before launching, the next Play skips setup, and clearing the published `vk`
+shader directory triggers preparation again. Cancel a fresh preparation and retry to verify existing shaders
+are reused without a receipt from the cancelled run. Check that OpenGL, including `--play --renderer=opengl`,
+launches without invoking the Vulkan preparation.
+
 For packaged scene coverage, use separate data folders with the same checkpoint, prepared texture option,
 and empty pipeline caches. Compare Galleria from the board archive open through the first turn. For the
 Lumber Tumble profile, check both the Minigame Bay opening and the minigame through Free Play results.
@@ -264,7 +271,9 @@ checkpoint name. Each attempt must fail without publishing a checkpoint or chang
 
 For live replay control, run OpenGL or Vulkan in a background replay. Send a known key or chord
 to an observed prompt, capture a complete source PNG, then run `-Close -Wait`. Confirm the
-log records a clean shutdown and the next replay can start immediately. Try an inactive replay
+log records a clean shutdown and the next replay can start immediately. Closing during Vulkan startup
+can leave a renderer message after the exit line. Confirm that shutdown still passes when the
+current replay log contains the exit line and all replay processes have stopped. Try an inactive replay
 directory and the installed runtime path to verify that neither can receive the command.
 
 For setup-installed pipeline preparation, use a completed replay's `pipelines-v1-*.tsv` and

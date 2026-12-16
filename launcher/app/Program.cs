@@ -41,6 +41,13 @@ public static class Program
             catch (Exception e) { Say("The update failed: " + e.Message + " Nothing was changed."); return 1; }
         }
         if (args.Length > 0 && args[0] == "--play" && Paths.Built != null && !Paths.Stale) {   // straight into the game, no start screen
+            if (Paths.NeedsVulkanShaders(args.Skip(1))) {
+                int result = Prepare.Run(new[] { "--data=" + Paths.Data, "--prepare-vulkan-preview" }, Say);
+                if (result != 0) {
+                    Say("Retry Play to finish preparing Vulkan shaders, or select OpenGL in Settings.");
+                    return result;
+                }
+            }
             var psi = new System.Diagnostics.ProcessStartInfo(Paths.GameExe) { WorkingDirectory = Paths.GameDir, UseShellExecute = false };
             foreach (var a in args.Skip(1)) psi.ArgumentList.Add(a);   // the player's launch options (--key=value overrides)
             var game = System.Diagnostics.Process.Start(psi);

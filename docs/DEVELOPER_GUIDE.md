@@ -346,7 +346,15 @@ the .NET 10 Runtime (x64), and the Microsoft Visual C++ Redistributable (x64). I
 the shader translator, SPIRV-Tools and the texture helper. The standard package still runs OpenGL.
 Run normal game setup first. To enable Vulkan choose **Settings > Graphics > Renderer** in the preview launcher,
 or set `renderer=vulkan` in `recompdata/game/Jamboree.ini`. Use the same control to return to OpenGL if Vulkan fails.
-Optionally prepare local graphics caches from the extracted archives before a first Raceway visit:
+Play prepares the shared shaders and the Raceway, Galleria, Wiggler, Goomba Lagoon and Lumber Tumble
+profiles from the player's local files. It reports progress in Game files. Play after a cancellation retries
+and reuses completed shaders. A preview update or removal of `Jamboree_nvn/cache/vk` prompts another check.
+Existing valid shaders are reused where available. The readiness receipt lives with the published shaders.
+The `--play` shortcut uses the same preparation, and an OpenGL launch skips it.
+
+To prepare shaders without starting the game, run
+`OpenJamboree.exe prepare --data recompdata --prepare-vulkan-preview`. For a Raceway test with both
+the route's shaders and optional textures:
 
 ```powershell
 .\OpenJamboree.exe prepare --data recompdata --prewarm-vulkan-profile raceway --prewarm-vulkan-textures bd~bd04.nx.bea

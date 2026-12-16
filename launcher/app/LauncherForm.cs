@@ -339,8 +339,8 @@ public sealed class LauncherForm : Form
 
     bool PickIsFolder => pickGame.Length > 0 && Directory.Exists(pickGame);
     bool PickIsFile => pickGame.Length > 0 && File.Exists(pickGame);
-    bool Busy => running != null && !running.HasExited;
-    bool playAfter;   // the setup running is an update's catch-up: start the game when it ends well
+    bool Busy { get; set; }
+    bool playAfter, preparingShaders;
 
     void PaintFiles(Graphics g)
     {
@@ -446,22 +446,29 @@ public sealed class LauncherForm : Form
 
     void StartOrCancel() => StartSetup(false);
 
-    void StartSetup(bool update)
+    void StartSetup(bool update, bool shadersOnly = false)
     {
         if (Busy) { cancelled = true; Kill(); return; }
-        playAfter = update;
+        Busy = true;
+        playAfter = update || shadersOnly;
+        preparingShaders = shadersOnly;
         SaveState();
         lock (log) log.Clear();
         lastLines.Clear();
         prog = 0; progText = "Starting…"; progColor = Ui.Text; cancelled = false;
         var args = new List<string> { "--data=" + Paths.Data };
-        if (!update) {   // an update rebuilds from what the last setup kept, without asking for the copy again
+        if (shadersOnly) args.Add("--prepare-vulkan-preview");
+        else if (!update) {   // an update rebuilds from what the last setup kept, without asking for the copy again
             if (pickGame.Length > 0) args.Add("--game=" + pickGame);
             if (PickIsFile) args.Add("--keys=" + pickKeys);
             if (PickIsFile && PickHasUpdate) args.Add("--update=" + pickUpdate);
         }
         var t = new Thread(() => {
-            int code = Prepare.Run(args, line => BeginInvoke(() => OnLine(line)), p => { running = p; BeginInvoke(Invalidate); }, fromStartScreen: true);
+            int code = Prepare.Run(args, line => BeginInvoke(() => OnLine(line)), p => BeginInvoke(() => {
+                running = p;
+                if (cancelled) Kill();
+                Invalidate();
+            }), fromStartScreen: true);
             BeginInvoke(() => Finished(code));
         }) { IsBackground = true };
         t.Start();
@@ -484,9 +491,16 @@ public sealed class LauncherForm : Form
     void Finished(int code)
     {
         running = null;
+        Busy = false;
         if (code == 0 && playAfter && !cancelled) { playAfter = false; Play(); return; }
         playAfter = false;
-        if (code == 0) { prog = 1; progText = "Ready to play."; progColor = Ui.Good; }
+        if (preparingShaders && cancelled) { progText = "Stopped. Press Play to resume shader preparation."; progColor = Ui.Text2; }
+        else if (preparingShaders && code != 0) {
+            progText = "Couldn’t prepare Vulkan shaders. Retry Play or select OpenGL in Settings.";
+            progColor = Ui.Bad;
+            showLog = true;
+        }
+        else if (code == 0) { prog = 1; progText = "Ready to play."; progColor = Ui.Good; }
         else if (cancelled) { progText = "Stopped. Press Set up to continue; finished parts are kept."; progColor = Ui.Text2; }
         else { progText = lastLines.Count > 0 ? lastLines[^1] : "The setup stopped with code " + code + "."; progColor = Ui.Bad; showLog = true; }
         Invalidate();
@@ -523,7 +537,7 @@ public sealed class LauncherForm : Form
                     new[] { ("30", "30"), ("60", "60"), ("90", "90"), ("120", "120"), ("0", "Unlimited") }),
             new Opt("Graphics", "show_fps", "FPS counter", "Shows the frame rate in the top-left corner while playing.", "0", OnOff),
         }.Concat(Paths.IsVulkanPreview ? new[] {
-            new Opt("Graphics", "renderer", "Renderer", "Applies the next time you play. If Vulkan fails to start, choose OpenGL here.", "opengl",
+            new Opt("Graphics", "renderer", "Renderer", "Vulkan prepares shaders before first play. Switch back to OpenGL here if needed.", "opengl",
                     new[] { ("opengl", "OpenGL"), ("vulkan", "Vulkan (preview)") }),
         } : Array.Empty<Opt>()).ToArray(),
         new[] {
@@ -669,9 +683,15 @@ public sealed class LauncherForm : Form
 
     void Play()
     {
+        if (Busy) return;
         if (Paths.Built == null) { Go(Page.Files, "setup"); return; }
         if (Paths.Stale) {   // a new release was unzipped over the built game: bring the build up to it first
-            if (!Busy) { Go(Page.Files); StartSetup(true); progText = "Updating the game for OpenJamboree " + Paths.Version + "…"; }
+            Go(Page.Files); StartSetup(true); progText = "Updating the game for OpenJamboree " + Paths.Version + "…";
+            return;
+        }
+        if (Paths.NeedsVulkanShaders(Array.Empty<string>())) {
+            Go(Page.Files);
+            StartSetup(false, shadersOnly: true);
             return;
         }
         try {

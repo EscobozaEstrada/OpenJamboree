@@ -61,8 +61,10 @@ if ($Close) {
             $remaining = [Math]::Max(0, 10000 - $deadline.ElapsedMilliseconds)
             if (!$replayProcess.WaitForExit([int]$remaining)) { throw 'The replay did not exit within 10 seconds' }
         }
-        $lastLine = Get-Content -LiteralPath $log -Tail 1
-        if ($lastLine -notmatch '(?:^|\]\s*)Exit\.$') { throw 'The replay log does not show a clean exit' }
+        # The runtime rotates this log at launch. A renderer worker can finish logging after Exit.
+        if (!(Select-String -LiteralPath $log -Pattern '^(?:\[\s*\d+(?:\.\d+)?\]\s*)?Exit\.$' -Quiet)) {
+            throw 'The replay log does not show a clean exit'
+        }
     }
     return
 }

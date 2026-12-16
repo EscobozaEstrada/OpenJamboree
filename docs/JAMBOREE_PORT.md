@@ -5,7 +5,7 @@ The runtime source in `runtime/` is patched here; every change is in git (`git l
 
 ## 1. Status
 
-Last updated 2026-12-15. Keep this table current with every change (see `AGENTS.md`).
+Last updated 2026-12-16. Keep this table current with every change (see `AGENTS.md`).
 
 | Area | State |
 | --- | --- |
@@ -24,7 +24,7 @@ Last updated 2026-12-15. Keep this table current with every change (see `AGENTS.
 | Vulkan ASTC pack | The optional RAM snapshot expands compact opaque levels directly into BC3 blocks. Entries appended during play still read from disk. See bug 47. |
 | Vulkan graphics pipeline libraries | The optional path now keeps each pipeline with its matching layout during background preparation. Normal preview play uses whole pipelines. See bugs 54 and 58. |
 | Saves | `bqSaveData`, `bqSaveData2` written to `<name>_data/save/user/`; intro skippable (+) once a save exists |
-| Windows Vulkan preview package | Clean recompilation, upgrade and Undo passed on RTX 4060 Ti. Graphics settings can switch to OpenGL after a Vulkan startup failure. Packaged graphics setup has been exercised through Raceway turn five, Galleria turn one and Lumber Tumble results. |
+| Windows Vulkan preview package | First Play prepares the shared shaders and five route profiles when Vulkan is selected. Clean recompilation, upgrade and Undo passed on RTX 4060 Ti. Graphics settings can switch to OpenGL after a Vulkan startup failure. |
 | Menus | player count, character select (3D preview), Party Plaza hub (walk, talk, Toad's tutorial), balloon tour and mode list (`menu01.nro`), party rules, opponent/board setup |
 | Party Plaza flyover | repaired blocky paving and reduced harsh water highlights on Windows OpenGL (bug 27) |
 | First-hover character previews | improved, limited by the driver (bug 28): with both shader caches empty, each new character's preview waits for its own 0.8 s program and appears after about 1 s. Passing through several characters no longer queues their programs behind each other. With the runtime cache filled, previews appear within about 0.3 s. Revisits are immediate |
@@ -1244,6 +1244,18 @@ decoding, shaders translated ahead of time, no AMD OpenGL driver). The Switch2Re
 
 ### Bug 53: setup has no shader cache for a board's first visit (partially addressed)
 
+- The preview launcher now prepares all five existing shader profiles from the local copy before the
+  first Vulkan launch. It marks the cache ready after all archives have passed and reuses completed
+  work on retry. A preview update or shader-cache reset rechecks preparation. OpenGL skips this step.
+- With an empty shader cache on the RTX 4060 Ti test system, the unpacked preview prepared 4,581
+  shaders from 41 archives. Play reached the game window in 5 minutes 31 seconds. The bundled
+  translator continued to fill runtime misses. A separate missing-archive test stopped before
+  creating a ready receipt. Switching to OpenGL let that test install launch without retrying.
+- Resetting the published Vulkan shader cache while keeping the intermediate translation data rebuilt
+  all 4,581 setup shaders and opened the game in 2 minutes 53 seconds. Repeat Play before the reset
+  reused the prepared cache and skipped the setup process.
+- During the reset replay's close, a renderer worker logged one more shader after the normal exit line.
+  Replay control now looks for the exit line in the current log after all replay processes have stopped.
 - The opt-in Windows preview ships SPIRV-Tools, the texture helper and embedded Python for setup and live
   translation. Setup can populate fresh graphics caches from the player's archives using the unpacked launcher.
 - The experimental setup flag reads selected Switch 1 archives in place. It finds shader assets in
@@ -1814,6 +1826,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
+| 2026-12-16 | Windows Vulkan preview 1.0.7-preview.21, Mega Wiggler's Tree Party (RTX 4060 Ti, background) | First Play prepared 4,581 shaders from 41 archives and reached the game window in 5 minutes 31 seconds. Wiggler's terrain, water and first-turn minigame picker backdrop were visible. Repeat Play skipped preparation. A reset of the published cache rebuilt the full shader set. A missing archive stopped Vulkan setup, and OpenGL then started cleanly. | Packaged first Play, repeat Play, cache reset and OpenGL recovery verified on RTX 4060 Ti. |
 | 2026-12-11 | Raceway shader object preparation (RTX 4060 Ti, background) | The prepared shader and texture caches started with an empty application pipeline cache and no saved history. The replay drew the turn-five item balloons and continued to Bowser's dice prompt. | Second route verified with shader preparation enabled. |
 | 2026-12-14 | Goomba Lagoon turn-two High Tide (RTX 4060 Ti, background) | Vulkan played the first board minigame and returned to the board at High Tide with water, platforms and a playable turn-two prompt visible. OpenGL restored the captured turn-two save and drew the same tide state during CPU movement. | Turn-two High Tide and checkpoint restore verified. The tide-change animation still needs a matched capture. |
 | 2026-12-15 | Mega Wiggler's Tree Party picker, minigame and Big Move (RTX 4060 Ti, background) | A fresh Vulkan shader cache drew the first-turn picker. The replay finished Sled to the Edge, returned to the board and showed Wiggler's Big Move. OpenGL reopened the resulting turn-two checkpoint. | Third prepared picker and Wiggler's board event verified. The Big Move captures came from different turns. |
@@ -1976,8 +1989,8 @@ tracks the rough percentage after each major iteration.
   unique boards. Capture isolated checkpoints for Western Land, Mario's Rainbow Castle, and
   King Bowser's Keep to extend the sweep. Check the restored scene before using a save captured
   at the Raceway ceremony. The game can restore an earlier board turn from that autosave.
-  Repeat the updated shared shader preparation on the other board routes and
-  preview hardware. The prepared picker backdrop draws on the tested Raceway, Goomba Lagoon and Wiggler routes.
+  Use the preview's automatic first-Play preparation on the remaining board routes and preview hardware.
+  The prepared picker backdrop draws on the tested Raceway, Goomba Lagoon and Wiggler routes.
 - Start packaged AMD and Intel checks as hardware becomes available. Expand NVIDIA validation
   on the board and minigame routes and verify renderer recovery where applicable.
 - Record non-blocking load and frame-pacing findings during coverage runs. Revisit earlier
@@ -2041,7 +2054,7 @@ and events that were not visible during a replay stay pending.
 
 | Board | Vulkan coverage | OpenGL comparison and remaining checks |
 | --- | --- | --- |
-| Mega Wiggler's Tree Party | Turn-one CPU action, Lucky Space roulette, Koopa crossing Wiggler, and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The setup-generated shader profile drew the ground on the first CPU turn. Both renderers showed Wiggler's Big Move in runs from the same initial checkpoint. Prepared Vulkan drew the first-turn picker and played into turn two. OpenGL restored the resulting checkpoint. See bug 40. |
+| Mega Wiggler's Tree Party | Turn-one CPU action, Lucky Space roulette, Koopa crossing Wiggler, and Mario's dice prompt | The ground was black during early cold Vulkan gameplay and recovered by Mario's turn. The setup-generated shader profile drew the ground on the first CPU turn. Both renderers showed Wiggler's Big Move in runs from the same initial checkpoint. Prepared Vulkan drew the first-turn picker and played into turn two. OpenGL restored the resulting checkpoint. Automatic first Play in the packaged preview drew the first-turn board and picker from an empty shader cache. See bugs 40 and 53. |
 | Rainbow Galleria | Waluigi's first turn completed and CPU play followed on both renderers | Cold Vulkan played through a Lucky Space roulette. Much of the board was black at the first dice prompt. The archive-prepared repeat drew the floor, paths and fountain at that prompt. Other board effects remain pending. See bug 52. |
 | Goomba Lagoon | Both renderers reached first-turn CPU movement and turn-two High Tide. Vulkan played the first board minigame and returned to a playable turn two | Cold Vulkan showed black water and missing scenery during early movement. The setup-generated cache drew the water during the first CPU turn under validation. The High Tide state is verified on both renderers, and shared shader preparation restored the Vulkan turn-two picker backdrop. Capture the tide-change animation itself. See bug 40. |
 | Roll 'em Raceway | Turns 1, 5 and 10 from checkpoints. A new Vulkan party restored turns 2 and 9 and finished all 10 turns through detailed results and the Pro Rules unlock. Late-turn Domination and Cookie Cutters replays also reached results | Archive preparation drew the coin-award scenery. The updated archive-only Vulkan setup drew the four-player picker backdrop. A targeted shader-pair test also restored the 1-vs-3 variant. Crowd and item balloons still need a matched check. See bugs 17, 40 and 62. |

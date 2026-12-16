@@ -64,6 +64,10 @@ VULKAN_SHADER_PROFILES = {
         'object~obj06_star.nx.bea', 'mg~mgResult.nx.bea',
     ),
 }
+VULKAN_PREVIEW_ARCHIVES = tuple(dict.fromkeys(
+    archive for profile in VULKAN_SHADER_PROFILES.values() for archive in profile
+))
+VULKAN_PREVIEW_RECEIPT = os.path.join(GAME + '_nvn', 'cache', 'vk', 'preview-setup.txt')
 
 
 def known_code(sha, build_id):
@@ -332,16 +336,56 @@ def install_pipeline_seed(source, games):
     say(f'Prepared a local seed list with {count} Vulkan pipelines.')
 
 
+def prepare_vulkan_shaders(root, games, archives, scale):
+    script = os.path.join(HERE, 'tools', 'nxshader', 'nxs_archive.py')
+    if not os.path.isfile(script):
+        fail('Preparing Vulkan shaders requires the Vulkan preview tools.')
+    args = [PY, '-I', script, '--romfs', os.path.join(root, 'romfs'),
+            '--cache', os.path.join(games, GAME + '_nvn', 'cache')]
+    for archive in archives:
+        args.extend(('--archive', archive))
+    run(args, 'Preparing Vulkan shaders', scale=scale)
+
+
+def prepare_vulkan_preview(data, games, build):
+    root = build.get('source', {}).get('folder') or os.path.join(data, 'dump')
+    if not os.path.isfile(os.path.join(root, 'exefs', 'main')) or not os.path.isdir(os.path.join(root, 'romfs')):
+        fail('Game files are missing. Set up the game again from your copy.')
+    receipt = os.path.join(games, VULKAN_PREVIEW_RECEIPT)
+    vk = os.path.dirname(receipt)
+    chain_file = os.path.join(vk, 'CHAIN')
+    version = release()
+    try:
+        with open(chain_file, encoding='utf-8') as stream:
+            chain = stream.read().strip()
+        with open(receipt, encoding='utf-8') as stream:
+            if chain and stream.read().splitlines() == [version, chain]:
+                progress(1.0, 'Vulkan shaders already prepared')
+                return
+    except (OSError, ValueError):
+        pass
+
+    progress(0, 'Preparing Vulkan shaders for first play')
+    prepare_vulkan_shaders(root, games, VULKAN_PREVIEW_ARCHIVES, (0.01, 0.99))
+    with open(chain_file, encoding='utf-8') as stream:
+        chain = stream.read().strip()
+    if not chain:
+        fail('The Vulkan shader cache could not be verified.')
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=vk, delete=False) as stream:
+            temp = stream.name
+            stream.write(f'{version}\n{chain}\n')
+        os.replace(temp, receipt)
+    finally:
+        if temp and os.path.exists(temp):
+            os.unlink(temp)
+    progress(1.0, 'Vulkan shaders ready')
+
+
 def finish_setup(root, games, vulkan_archives, texture_archives, status, pipeline_seed=None):
     if vulkan_archives:
-        script = os.path.join(HERE, 'tools', 'nxshader', 'nxs_archive.py')
-        if not os.path.isfile(script):
-            fail('Preparing Vulkan shaders requires the experimental Vulkan development tools.')
-        args = [PY, '-I', script, '--romfs', os.path.join(root, 'romfs'),
-                '--cache', os.path.join(games, GAME + '_nvn', 'cache')]
-        for archive in vulkan_archives:
-            args.extend(('--archive', archive))
-        run(args, 'Preparing Vulkan shaders', scale=(0.97, 0.982 if texture_archives else 0.995))
+        prepare_vulkan_shaders(root, games, vulkan_archives, (0.97, 0.982 if texture_archives else 0.995))
     if texture_archives:
         script = os.path.join(HERE, 'tools', 'nxshader', 'nxs_texture_cache.py')
         if not os.path.isfile(script):
@@ -366,6 +410,8 @@ def main():
     ap.add_argument('--title-keys', help='title.keys (only if the package has no ticket; next to prod.keys is found by itself)')
     ap.add_argument('--update', help='the game\'s %s update (.nsp), for a base game older than %s' % (SUPPORTED, SUPPORTED))
     ap.add_argument('--data', default=os.environ.get('RECOMPLAUNCHER_DATA') or os.path.join(HERE, 'recompdata'))
+    ap.add_argument('--prepare-vulkan-preview', action='store_true',
+                    help='prepare the Vulkan preview shaders for an already built game')
     ap.add_argument('--prewarm-vulkan', metavar='ARCHIVE', action='append',
                     help='prepare Vulkan shaders from this local RomFS archive (repeat for more archives)')
     ap.add_argument('--prewarm-vulkan-profile', choices=VULKAN_SHADER_PROFILES,
@@ -377,7 +423,8 @@ def main():
     a = ap.parse_args()
     profile_archives = VULKAN_SHADER_PROFILES.get(a.prewarm_vulkan_profile, ())
     vulkan_archives = tuple(dict.fromkeys(profile_archives + tuple(a.prewarm_vulkan or ())))
-    check_launcher(a.data, False)
+    if not a.prepare_vulkan_preview:
+        check_launcher(a.data, False)
 
     data = os.path.abspath(a.data)
     open_setup_log(data, a)
@@ -391,6 +438,11 @@ def main():
     if os.path.isfile(marker):
         try: old = json.load(open(marker, encoding='utf-8'))
         except ValueError: old = {}
+    if a.prepare_vulkan_preview:
+        if not old or not os.path.isfile(exe) or not os.path.isfile(module):
+            fail('Set up the game before preparing Vulkan shaders.')
+        prepare_vulkan_preview(data, games, old)
+        return
 
     # 0) the copy: a folder is used where it is; a package is checked with the keys, in seconds
     progress(0.01, 'Checking your copy of the game')
@@ -485,6 +537,8 @@ def main():
                      'Updated the game runtime', a.prewarm_vulkan_pipelines)
         return
     check_launcher(a.data, True)
+    try: os.remove(os.path.join(games, VULKAN_PREVIEW_RECEIPT))
+    except FileNotFoundError: pass
     if os.path.isfile(marker): os.remove(marker)   # a build cut short must never look finished
 
     # 1) compiler (once) and, on Windows, SDL3 for PlayStation/Switch pads

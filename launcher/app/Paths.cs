@@ -31,6 +31,21 @@ public static class Paths
 
     public static bool IsVulkanPreview => Updater.PreviewVersion(Version) != null;
 
+    public static bool NeedsVulkanShaders(IEnumerable<string> launchOptions)
+    {
+        if (!IsVulkanPreview) return false;
+        const string prefix = "--renderer=";
+        var renderer = launchOptions.LastOrDefault(a => a.StartsWith(prefix, StringComparison.Ordinal));
+        if ((renderer == null ? OpenJamboree.Ini.Get("renderer", "opengl") : renderer[prefix.Length..]) != "vulkan") return false;
+        var vk = Path.Combine(GameDir, Game + "_nvn", "cache", "vk");
+        try {
+            var receipt = File.ReadAllLines(Path.Combine(vk, "preview-setup.txt"));
+            var chain = File.ReadAllText(Path.Combine(vk, "CHAIN")).Trim();
+            return receipt.Length != 2 || receipt[0] != Version || chain.Length == 0 || receipt[1] != chain;
+        } catch (IOException) { return true; }
+          catch (UnauthorizedAccessException) { return true; }
+    }
+
     /// <summary>The finished build: its game version and what it was built from, or null when not set up.</summary>
     public static (string version, string source)? Built
     {
