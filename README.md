@@ -30,7 +30,7 @@ Built on **SwitchRecomp by MZ Labs** (AGPL v3), with fixes for this game. See [C
 | Party Plaza flyover | continuous paving and softer fountain highlights on Windows OpenGL |
 | Board spaces | render along the paths |
 | Minigame select | roulette over the board (bonus, 1 vs 3, 2 vs 2 and 4-player rounds seen) |
-| Local multiplayer | **done**: each paired controller is its own player (up to 8, Xbox and Switch mixed), in the order they connect; player 1 also has the keyboard |
+| Local multiplayer | **done**: each paired controller is its own player (up to 8, Xbox and Switch mixed), in the order they connect; player 1 also has the keyboard. Works on Windows and Linux (X11); Joy-Con 2s join as separate players through joy2con's separate mode |
 | Widescreen | 16:10, 21:9, 32:9 or the window's shape from the F1 menu (Graphics: Aspect ratio), applied straight away; the HUD keeps its normal shape in the middle. Some scenes show their edge at 32:9 |
 | Button prompts | Follow the active Xbox or Nintendo Switch Pro Controller on Windows OpenGL, including the board turn menu and balloon destination selector. With several players they follow the player who pressed last |
 | Tested on | Confirmed working on NVIDIA graphics (Windows 11, RTX 4060 Ti). **AMD graphics have known compatibility issues:** some Radeon cards (RX 9070, RX 7800 XT on driver 26.11.2) crash about 3 s in; 1.0.5 has a new fix, not yet confirmed on those cards (issue #32), and AMD integrated graphics (Ryzen Z1 Extreme) run but slowly. Intel graphics haven't been tested. Reports are welcome |
@@ -98,6 +98,10 @@ update the launcher straight away instead of failing with "Its setup step took t
 Each controller is its own player for local multiplayer, in the order they connect: the first is player 1 (which
 also has the keyboard), the next player 2, and so on. A controller keeps its player while it stays connected.
 `multi_controller=0` in the `.ini` makes every controller play as player 1.
+On Linux (X11) the same applies with SDL2 game controllers: an Xbox pad's LB/RB are L/R (the intro movie's skip),
+LT/RT are ZL/ZR and the stick clicks are SL/SR; Joy-Con 2s work as separate players through joy2con's separate
+mode. The intro movie's H.264 decodes on the GPU's NVDEC engine when the NVIDIA driver's libraries are present
+(`SWR_HW_NVDEC=0` keeps it on the CPU).
 Button prompts on OpenGL follow the controller used last, so on the board they show the layout of the player whose
 turn it is (all players share one set of prompts, so they show one layout at a time). A confirms the
 selected Dice Block or balloon destination, X opens Look Around and Y opens Board. `pad_buttons=1` in the `.ini`

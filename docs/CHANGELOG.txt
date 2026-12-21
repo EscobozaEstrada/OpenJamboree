@@ -1,5 +1,11 @@
 OpenJamboree (unreleased) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
 
+- Linux: local multiplayer. Every connected controller is its own player (up to 8), like Windows: the first is
+  player 1 (which also has the keyboard), the next player 2, and so on. Xbox buttons take the Xbox places: LB/RB
+  are L/R (the intro movie's skip), LT/RT are ZL/ZR and the stick clicks are SL/SR. Joy-Con 2s work as separate
+  players through joy2con's separate mode.
+- Linux: the intro movie's H.264 can decode on the GPU's NVDEC engine (NVIDIA driver's libcuda/libnvcuvid, loaded
+  at run time); without them, or with `SWR_HW_NVDEC=0`, it decodes on the CPU with OpenH264 as before.
 - Linux: the game no longer hangs at the loading screen. The internal audio clock timer asked for a 64 KB thread
   stack, which Linux glibc refuses once the static TLS and the guard page are counted inside it, so the audio
   renderer never started and the game stayed at frames=0. Thread stacks are now at least 1 MB; the game boots into

@@ -21,10 +21,12 @@ static volatile int g_ww=1280, g_wh=720; static int g_fullscreen=0, g_want_fs=1;
 static int g_seconds=0, g_maxframes=-1; static char g_shot[1024]; static u64 g_start; static u64 g_press=0, g_press_at=0, g_press_len=300;
 static char g_script[8192]; static char g_title[256]; static volatile int g_shot_req;
 static u64 keys_held;
+static int g_pad_by_position;   /* pad_buttons=1: Switch physical positions; 0: Xbox labels + swapped icon diamonds */
 extern int g_opt_fps;
 
 void backend_ini(const char* k, const char* v){
   if(!strcmp(k,"fullscreen")) g_want_fs=atoi(v);
+  else if(!strcmp(k,"pad_buttons")){ g_pad_by_position=atoi(v)==1; __atomic_store_n(&g_pad_icons_xbox,!g_pad_by_position,__ATOMIC_RELAXED); }
   else if(!strcmp(k,"seconds")) g_seconds=atoi(v);
   else if(!strcmp(k,"frames")) g_maxframes=atoi(v);
   else if(!strcmp(k,"shot")) strncpy(g_shot,v,1023);
@@ -51,23 +53,26 @@ int backend_vk_window(void** display, void** surface, int* w, int* h){
 int video_has_gl(void){ return 1; }
 
 /* ---------------------------------------------------------------- SDL2 game controllers, loaded dynamically */
-typedef void SDLGC;
+typedef void SDLGC; typedef void SDLJoy;
 static struct {
   int (*Init)(u32); int (*SetHint)(const char*, const char*); int (*NumJoysticks)(void); int (*IsGameController)(int);
   SDLGC* (*Open)(int); int (*Attached)(SDLGC*); void (*Close)(SDLGC*); void (*Update)(void);
   u8 (*Button)(SDLGC*, int); i16 (*Axis)(SDLGC*, int); const char* (*Name)(SDLGC*);
+  SDLJoy* (*GetJoystick)(SDLGC*); i32 (*InstanceID)(SDLJoy*);
 } sdl;
 
-static SDLGC* g_pad_gc; static u64 g_pad_scan;
+static SDLGC* g_pads[WIN_PAD_PLAYERS]; static i32 g_pad_inst[WIN_PAD_PLAYERS]; static u64 g_pad_scan;
 
 static void sdl_load(void){
   void* h=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL); if(!h) h=dlopen("libSDL2.so",RTLD_NOW|RTLD_LOCAL);
   if(!h){ LOG("controllers: SDL2 not found (install libsdl2), keyboard only\n"); return; }
   void** f[]={(void**)&sdl.Init,(void**)&sdl.SetHint,(void**)&sdl.NumJoysticks,(void**)&sdl.IsGameController,(void**)&sdl.Open,(void**)&sdl.Attached,
-              (void**)&sdl.Close,(void**)&sdl.Update,(void**)&sdl.Button,(void**)&sdl.Axis,(void**)&sdl.Name};
+              (void**)&sdl.Close,(void**)&sdl.Update,(void**)&sdl.Button,(void**)&sdl.Axis,(void**)&sdl.Name,
+              (void**)&sdl.GetJoystick,(void**)&sdl.InstanceID};
   const char* n[]={"SDL_Init","SDL_SetHint","SDL_NumJoysticks","SDL_IsGameController","SDL_GameControllerOpen","SDL_GameControllerGetAttached",
-                   "SDL_GameControllerClose","SDL_GameControllerUpdate","SDL_GameControllerGetButton","SDL_GameControllerGetAxis","SDL_GameControllerName"};
-  for(int i=0;i<11;i++){ *f[i]=dlsym(h,n[i]); if(!*f[i]){ memset(&sdl,0,sizeof sdl); return; } }
+                   "SDL_GameControllerClose","SDL_GameControllerUpdate","SDL_GameControllerGetButton","SDL_GameControllerGetAxis","SDL_GameControllerName",
+                   "SDL_GameControllerGetJoystick","SDL_JoystickInstanceID"};
+  for(int i=0;i<13;i++){ *f[i]=dlsym(h,n[i]); if(!*f[i]){ memset(&sdl,0,sizeof sdl); return; } }
   /* buttons by position like on windows, also for nintendo controllers that SDL would map by label */
   sdl.SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS","0");
   sdl.SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS","1");
@@ -76,23 +81,71 @@ static void sdl_load(void){
 
 static i32 dz(i32 v){ return (v>-7000 && v<7000)? 0 : v; }
 
-static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
-  if(!sdl.Init) return;
-  sdl.Update();
-  if(g_pad_gc && !sdl.Attached(g_pad_gc)){ sdl.Close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
-  if(!g_pad_gc){ u64 now=plat_ns(); if(now-g_pad_scan<1000000000ull) return; g_pad_scan=now;
-    for(int i=0;i<sdl.NumJoysticks() && !g_pad_gc;i++) if(sdl.IsGameController(i)) g_pad_gc=sdl.Open(i);
-    if(!g_pad_gc) return;
-    LOG("controllers: %s\n",sdl.Name(g_pad_gc)? sdl.Name(g_pad_gc) : "connected"); }
-  SDLGC* g=g_pad_gc;
-  /* SDL names buttons by Xbox position: A bottom, B right, X left, Y top */
-  static const struct { int sdl, bit; } m[]={{1,0},{0,1},{3,2},{2,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
-  for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl.Button(g,m[i].sdl)) *b|=1ull<<m[i].bit;
-  if(sdl.Axis(g,4)>7700) *b|=1ull<<8; if(sdl.Axis(g,5)>7700) *b|=1ull<<9;
-  /* SDL's Y axes point down, the Switch's up */
+/* Local multiplayer: every connected SDL game controller drives one player. Slot 0 is player 1 (also the keyboard);
+   slots 1..7 are players 2..8, filled into g_pad_player[] and announced through g_pad_players so svc_hid sets up
+   npad No2..No8. A controller keeps its slot while connected; a new one takes the first free slot in connection
+   order, mirroring the Windows backend's win_gamepads_poll. */
+static void pads_scan(void){
+  int n=sdl.NumJoysticks();
+  for(int s=0;s<WIN_PAD_PLAYERS;s++){
+    if(g_pads[s] && !sdl.Attached(g_pads[s])){
+      LOG("controllers: player %d disconnected\n",s+1);
+      sdl.Close(g_pads[s]); g_pads[s]=NULL; g_pad_inst[s]=-1;
+    }
+  }
+  for(int i=0;i<n;i++){
+    if(!sdl.IsGameController(i)) continue;
+    SDLGC* gc=sdl.Open(i); if(!gc) continue;
+    i32 inst=sdl.InstanceID(sdl.GetJoystick(gc));
+    int slot=-1;
+    for(int s=0;s<WIN_PAD_PLAYERS;s++) if(g_pads[s] && g_pad_inst[s]==inst){ slot=s; break; }
+    if(slot>=0){ if(g_pads[slot]!=gc) sdl.Close(gc); continue; }   /* already tracked; drop the extra handle */
+    int free=-1; for(int s=0;s<WIN_PAD_PLAYERS;s++) if(!g_pads[s]){ free=s; break; }
+    if(free<0){ sdl.Close(gc); continue; }
+    g_pads[free]=gc; g_pad_inst[free]=inst;
+    LOG("controllers: player %d = %s\n",free+1,sdl.Name(gc)? sdl.Name(gc) : "?");
+  }
+}
+
+/* one controller -> Switch HidNpadButton bits + sticks; SDL's Y axes point down, the Switch's up.
+   HidNpadButton layout (matches pad_win32.c and keymap() below):
+   A/B/X/Y = bits 0-3 (Xbox labels), StickL/StickR (L3/R3) = bits 4/5, L/R (LB/RB) = bits 6/7,
+   ZL/ZR (LT/RT = SDL axes 4/5) = bits 8/9, Plus/Minus (Start/Back) = bits 10/11, D-pad = bits 12-15. */
+static void pad_sample(SDLGC* g, u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
+  static const struct { int sdl, bit; } m[]={{0,0},{1,1},{2,2},{3,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
+  u64 btn=0;
+  for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl.Button(g,m[i].sdl)) btn|=1ull<<m[i].bit;
+  if(g_pad_by_position) btn=(btn&~15ull)|((btn&0xA)>>1)|((btn&5)<<1);   /* Switch positions: A<->B, X<->Y */
+  if(sdl.Axis(g,4)>7700) btn|=1ull<<8;   /* LT = ZL */
+  if(sdl.Axis(g,5)>7700) btn|=1ull<<9;   /* RT = ZR */
+  *b|=btn;
   i32 x=sdl.Axis(g,0), y=-(i32)sdl.Axis(g,1), x2=sdl.Axis(g,2), y2=-(i32)sdl.Axis(g,3);
   if(y>32767) y=32767; if(y2>32767) y2=32767;
-  if(!*lx && !*ly){ *lx=dz(x); *ly=dz(y); } if(!*rx && !*ry){ *rx=dz(x2); *ry=dz(y2); }
+  *lx=dz(x); *ly=dz(y); *rx=dz(x2); *ry=dz(y2);
+}
+
+static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
+  __atomic_store_n(&g_pad_icons_xbox,!g_pad_by_position,__ATOMIC_RELAXED);
+  if(!sdl.Init) return;
+  sdl.Update();
+  u64 now=plat_ns();
+  if(now-g_pad_scan>=500000000ull){ g_pad_scan=now; pads_scan(); }
+  if(g_pads[0]){   /* player 1: keyboard is already in b/lx/..; OR the pad in, sticks only where the keyboard is idle */
+    u64 pb=0; i32 plx=0,ply=0,prx=0,pry=0;
+    pad_sample(g_pads[0],&pb,&plx,&ply,&prx,&pry);
+    *b|=pb;
+    if(!*lx && !*ly){ *lx=plx; *ly=ply; } if(!*rx && !*ry){ *rx=prx; *ry=pry; }
+  }
+  u32 players=1;   /* bit 0: player 1 (keyboard), always present */
+  for(int s=1;s<WIN_PAD_PLAYERS;s++){
+    PadState* o=&g_pad_player[s];
+    if(!g_pads[s]){ memset(o,0,sizeof *o); continue; }
+    u64 sb=0; i32 slx=0,sly=0,srx=0,sry=0;
+    pad_sample(g_pads[s],&sb,&slx,&sly,&srx,&sry);
+    o->buttons=sb; o->lx=slx; o->ly=sly; o->rx=srx; o->ry=sry;
+    players|=1u<<s;
+  }
+  g_pad_players=players;
 }
 
 /* ---------------------------------------------------------------- window */
@@ -299,6 +352,7 @@ void video_poll(void){
   if(g_press && el>=g_press_at && el<g_press_at+g_press_len) b|=g_press;
   if(g_script[0]){ const char* p=g_script; while(*p){ u64 t=strtoull(p,(char**)&p,10); if(*p!=':') break; p++; u64 m=strtoull(p,(char**)&p,16); if(el>=t && el<t+g_press_len) b|=m; if(*p==',') p++; } }
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
+  { static u64 last=~0ull; if(b!=last){ last=b; LOG("input: buttons %llx sticks %d,%d,%d,%d\n",(unsigned long long)b,lx,ly,rx,ry); } }
 }
 
 void frontend_frame(void){

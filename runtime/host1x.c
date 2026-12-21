@@ -120,8 +120,214 @@ static u32 build_headers(const u8* ps, u8* out, u32 cap){
 #ifndef SWR_NO_H264
 static ISVCDecoder* g_dec;
 #endif
-static int g_dec_fail;
 static u8* g_fy; static u8* g_fuv; static u32 g_fw, g_fh, g_fcap, g_fuv_cap; static u32 g_vframes;
+
+/* ------------------------------------------------------------ NVDEC hardware: libcuda + libnvcuvid, dlopen'd so the
+   runtime keeps running (and falls back to OpenH264) where the NVIDIA driver is missing. Struct layouts follow
+   NVIDIA's cuviddec.h/nvcuvid.h (NVDECAPI 13): the parser fills CUVIDPICPARAMS (SPS/PPS, DPB, POC, slices) and we
+   decode on the GPU's NVDEC engine, then copy the mapped NV12 picture into g_fy/g_fuv like the CPU path does. */
+#ifndef SWR_NO_CUH264
+#ifdef _WIN32
+#include <windows.h>
+#define HWAPI __stdcall
+static void* hw_lib(const char* n){ return (void*)LoadLibraryA(n); }
+static void* hw_sym(void* h, const char* n){ return (void*)GetProcAddress(h, n); }
+#else
+#include <dlfcn.h>
+#define HWAPI
+static void* hw_lib(const char* n){ return dlopen(n, RTLD_NOW|RTLD_LOCAL); }
+static void* hw_sym(void* h, const char* n){ return dlsym(h, n); }
+#endif
+typedef int CUresult; typedef int CUdevice; typedef void* CUcontext; typedef void* CUstream; typedef unsigned long long CUdeviceptr;
+enum { HW_CODEC_H264=4, HW_CHROMA_420=1, HW_CREATE_PREFERCUVID=0x04, HW_SURFACE_NV12=0, HW_DEINT_WEAVE=0 };
+typedef struct _CUVIDDECODECREATEINFO {
+  unsigned long ulWidth, ulHeight, ulNumDecodeSurfaces;
+  int CodecType, ChromaFormat;
+  unsigned long ulCreationFlags, bitDepthMinus8, ulIntraDecodeOnly, ulMaxWidth, ulMaxHeight, Reserved1;
+  struct { short left, top, right, bottom; } display_area;
+  int OutputFormat, DeinterlaceMode;
+  unsigned long ulTargetWidth, ulTargetHeight, ulNumOutputSurfaces;
+  void* vidLock;
+  struct { short left, top, right, bottom; } target_rect;
+  unsigned long enableHistogram, enableDecodeFeatures, Reserved2[3];
+} CUVIDDECODECREATEINFO;
+typedef struct _CUVIDH264DPBENTRY { int PicIdx, FrameIdx, is_long_term, not_existing, used_for_reference, FieldOrderCnt[2]; } CUVIDH264DPBENTRY;
+typedef struct _CUVIDH264MVCEXT {
+  int num_views_minus1, view_id; unsigned char inter_view_flag, num_inter_view_refs_l0, num_inter_view_refs_l1, MVCReserved8Bits;
+  int InterViewRefsL0[16], InterViewRefsL1[16];
+} CUVIDH264MVCEXT;
+typedef struct _CUVIDH264SVCEXT {
+  unsigned char profile_idc, level_idc, DQId, DQIdMax, disable_inter_layer_deblocking_filter_idc, ref_layer_chroma_phase_y_plus1;
+  signed char inter_layer_slice_alpha_c0_offset_div2, inter_layer_slice_beta_offset_div2;
+  unsigned short DPBEntryValidFlag;
+  unsigned char inter_layer_deblocking_filter_control_present_flag, extended_spatial_scalability_idc, adaptive_tcoeff_level_prediction_flag,
+    slice_header_restriction_flag, chroma_phase_x_plus1_flag, chroma_phase_y_plus1, tcoeff_level_prediction_flag, constrained_intra_resampling_flag,
+    ref_layer_chroma_phase_x_plus1_flag, store_ref_base_pic_flag, Reserved8BitsA, Reserved8BitsB;
+  short scaled_ref_layer_left_offset, scaled_ref_layer_top_offset, scaled_ref_layer_right_offset, scaled_ref_layer_bottom_offset;
+  unsigned short Reserved16Bits;
+  struct _CUVIDPICPARAMS *pNextLayer; int bRefBaseLayer;
+} CUVIDH264SVCEXT;
+typedef struct _CUVIDH264PICPARAMS {
+  int log2_max_frame_num_minus4, pic_order_cnt_type, log2_max_pic_order_cnt_lsb_minus4, delta_pic_order_always_zero_flag, frame_mbs_only_flag,
+    direct_8x8_inference_flag, num_ref_frames;
+  unsigned char residual_colour_transform_flag, bit_depth_luma_minus8, bit_depth_chroma_minus8, qpprime_y_zero_transform_bypass_flag;
+  int entropy_coding_mode_flag, pic_order_present_flag, num_ref_idx_l0_active_minus1, num_ref_idx_l1_active_minus1, weighted_pred_flag,
+    weighted_bipred_idc, pic_init_qp_minus26, deblocking_filter_control_present_flag, redundant_pic_cnt_present_flag, transform_8x8_mode_flag,
+    MbaffFrameFlag, constrained_intra_pred_flag, chroma_qp_index_offset, second_chroma_qp_index_offset, ref_pic_flag, frame_num;
+  int CurrFieldOrderCnt[2];
+  CUVIDH264DPBENTRY dpb[16];
+  unsigned char WeightScale4x4[6][16], WeightScale8x8[2][64];
+  unsigned char fmo_aso_enable, num_slice_groups_minus1, slice_group_map_type;
+  signed char pic_init_qs_minus26;
+  unsigned int slice_group_change_rate_minus1;
+  union { unsigned long long slice_group_map_addr; const unsigned char* pMb2SliceGroupMap; } fmo;
+  unsigned int Reserved[12];
+  union { CUVIDH264MVCEXT mvcext; CUVIDH264SVCEXT svcext; };
+} CUVIDH264PICPARAMS;
+typedef struct _CUVIDPICPARAMS {
+  int PicWidthInMbs, FrameHeightInMbs, CurrPicIdx, field_pic_flag, bottom_field_flag, second_field;
+  unsigned int nBitstreamDataLen;
+  const unsigned char* pBitstreamData;
+  unsigned int nNumSlices;
+  const unsigned int* pSliceDataOffsets;
+  int ref_pic_flag, intra_pic_flag;
+  long long timestamp;
+  unsigned int Reserved[28];
+  union { CUVIDH264PICPARAMS h264; unsigned int CodecReserved[1024]; } CodecSpecific;
+} CUVIDPICPARAMS;
+typedef struct _CUVIDPARSERDISPINFO { int picture_index, progressive_frame, top_field_first, repeat_first_field; long long timestamp; } CUVIDPARSERDISPINFO;
+typedef struct _CUVIDPARSERPARAMS {
+  int CodecType;
+  unsigned int ulMaxNumDecodeSurfaces, ulClockRate, ulErrorThreshold, ulMaxDisplayDelay, uReserved1[5];
+  void* pUserData;
+  int (HWAPI *pfnSequenceCallback)(void*, void*);
+  int (HWAPI *pfnDecodePicture)(void*, CUVIDPICPARAMS*);
+  int (HWAPI *pfnDisplayPicture)(void*, CUVIDPARSERDISPINFO*);
+  void* pvReserved2[7];
+  void* pExtVideoInfo;
+} CUVIDPARSERPARAMS;
+typedef struct _CUVIDSOURCEDATAPACKET { unsigned long flags, payload_size; const unsigned char* payload; long long timestamp; } CUVIDSOURCEDATAPACKET;
+typedef struct _CUVIDPROCPARAMS {
+  int progressive_frame, second_field, top_field_first, unpaired_field;
+  unsigned int reserved_flags, reserved_zero;
+  unsigned long long raw_input_dptr;
+  unsigned int raw_input_pitch, raw_input_format;
+  unsigned long long raw_output_dptr;
+  unsigned int raw_output_pitch, Reserved1;
+  CUstream output_stream;
+  unsigned int Reserved[46];
+  unsigned long long histogram_dptr;
+  void* pCuvidProcExt;
+} CUVIDPROCPARAMS;
+
+static struct {
+  void* cuda; void* cuvid;
+  CUresult (HWAPI *cuInit)(unsigned);
+  CUresult (HWAPI *cuDeviceGet)(CUdevice*, int);
+  CUresult (HWAPI *cuCtxCreate)(CUcontext*, unsigned, CUdevice);
+  CUresult (HWAPI *cuMemcpyDtoH)(void*, CUdeviceptr, unsigned long long);
+  CUresult (HWAPI *create_decoder)(void**, CUVIDDECODECREATEINFO*);
+  CUresult (HWAPI *destroy_decoder)(void*);
+  CUresult (HWAPI *decode_picture)(void*, CUVIDPICPARAMS*);
+  CUresult (HWAPI *map_video_frame)(void*, int, CUdeviceptr*, unsigned*, CUVIDPROCPARAMS*);
+  CUresult (HWAPI *unmap_video_frame)(void*, CUdeviceptr);
+  CUresult (HWAPI *create_parser)(void**, CUVIDPARSERPARAMS*);
+  CUresult (HWAPI *parse_video_data)(void*, CUVIDSOURCEDATAPACKET*);
+} hw;
+static void* hw_dec; static void* hw_parser; static CUcontext hw_ctx; static int hw_tried, hw_fail;
+static unsigned hw_w, hw_h; static int hw_out_idx; static unsigned long long hw_pic;
+
+/* pipelined: decode_picture kicks the GPU off and the picture is mapped+copied two jobs later, so the map wait is
+   already satisfied and the frame loop never stalls on NVDEC latency (that busy-wait was the stutter) */
+typedef struct { int pic_idx; unsigned w, h; } HwPipe;
+static HwPipe g_pipe[16]; static int g_pipe_n, g_pipe_head;
+
+static void hw_map_copy(int pic_idx, unsigned w, unsigned h){
+  CUdeviceptr ptr=0; unsigned pitch=0; CUVIDPROCPARAMS prm; memset(&prm,0,sizeof prm);
+  prm.progressive_frame=1;
+  if(hw.map_video_frame(hw_dec,pic_idx,&ptr,&pitch,&prm)) return;
+  u32 need=w*h; if(g_fcap<need){ free(g_fy); free(g_fuv); g_fy=malloc(need); g_fuv=malloc(need/2+w+16); g_fuv_cap=need/2+w+16; g_fcap=need; }
+  if(!g_fy || !g_fuv){ hw.unmap_video_frame(hw_dec,ptr); return; }
+  if(pitch==w){   /* tight NV12: two bulk copies instead of one per row */
+    hw.cuMemcpyDtoH(g_fy, ptr, (unsigned long long)w*h);
+    hw.cuMemcpyDtoH(g_fuv, ptr+(u64)pitch*h, (unsigned long long)w*(h/2));
+  } else {
+    for(u32 r=0;r<h;r++) hw.cuMemcpyDtoH(g_fy+(u64)r*w, ptr+(u64)r*pitch, w);
+    CUdeviceptr uv=ptr+(u64)pitch*h;
+    for(u32 r=0;r<h/2;r++) hw.cuMemcpyDtoH(g_fuv+(u64)r*w, uv+(u64)r*pitch, w);
+  }
+  g_fw=w; g_fh=h; g_vframes++; hw_pic++;
+  hw.unmap_video_frame(hw_dec,ptr);
+}
+
+static int HWAPI hw_decode_cb(void* u, CUVIDPICPARAMS* pp){
+  (void)u;
+  if(!hw_dec) return 1;                                        /* decoder creation failed; the job reports no picture */
+  pp->CurrPicIdx=hw_out_idx; hw_out_idx=(hw_out_idx+1)&3;      /* 4 output surfaces */
+  hw.decode_picture(hw_dec,pp);                                /* async kick-off; mapped two jobs later */
+  int slot=(g_pipe_head+g_pipe_n)&15;
+  g_pipe[slot].pic_idx=pp->CurrPicIdx;
+  g_pipe[slot].w=(unsigned)pp->PicWidthInMbs*16; g_pipe[slot].h=(unsigned)pp->FrameHeightInMbs*16;
+  if(g_pipe_n<16) g_pipe_n++; else g_pipe_head=(g_pipe_head+1)&15;
+  return 1;
+}
+
+static int HWAPI hw_seq_cb(void* u, void* fmt){
+  (void)u; (void)fmt;
+  return 1;
+}
+
+/* first use: bring up CUDA on the chosen device (0 = the GPU rendering the game) and the cuvid parser + decoder */
+static int hw_init(void){
+  if(hw_parser) return 1;
+  if(hw_tried) return hw_fail? 0 : (hw_parser? 1 : 0);
+  hw_tried=1;
+  const char* dev_e=getenv("SWR_CUDA_DEV"); int devn=dev_e? atoi(dev_e) : 0;
+  hw.cuvid=hw_lib("libnvcuvid.so.1");
+#ifdef _WIN32
+  if(!hw.cuvid) hw.cuvid=hw_lib("nvcuvid.dll");
+  hw.cuda=hw_lib("nvcuda.dll");
+#else
+  if(!hw.cuvid) hw.cuvid=hw_lib("libnvcuvid.so");
+  hw.cuda=hw_lib("libcuda.so.1"); if(!hw.cuda) hw.cuda=hw_lib("libcuda.so");
+#endif
+  if(!hw.cuvid || !hw.cuda){ hw_fail=1; LOG("video: no NVIDIA video libraries (libnvcuvid/libcuda), H.264 stays on the CPU\n"); return 0; }
+  void** f[]={ (void**)&hw.cuInit,(void**)&hw.cuDeviceGet,(void**)&hw.cuCtxCreate,(void**)&hw.cuMemcpyDtoH,
+               (void**)&hw.create_decoder,(void**)&hw.destroy_decoder,(void**)&hw.decode_picture,(void**)&hw.map_video_frame,
+               (void**)&hw.unmap_video_frame,(void**)&hw.create_parser,(void**)&hw.parse_video_data };
+  const char* n[]={ "cuInit","cuDeviceGet","cuCtxCreate_v2","cuMemcpyDtoH_v2",
+                    "cuvidCreateDecoder","cuvidDestroyDecoder","cuvidDecodePicture","cuvidMapVideoFrame64",
+                    "cuvidUnmapVideoFrame64","cuvidCreateVideoParser","cuvidParseVideoData" };
+  for(unsigned i=0;i<sizeof f/sizeof f[0];i++){ *f[i]=hw_sym(hw.cuda? hw.cuda : hw.cuvid, n[i]); if(!*f[i]) *f[i]=hw_sym(hw.cuvid,n[i]); if(!*f[i]) *f[i]=hw_sym(hw.cuda,n[i]); }
+  if(!hw.cuInit || !hw.cuDeviceGet || !hw.cuCtxCreate || !hw.cuMemcpyDtoH || !hw.create_decoder || !hw.decode_picture ||
+     !hw.map_video_frame || !hw.unmap_video_frame || !hw.create_parser || !hw.parse_video_data){
+    hw_fail=1; LOG("video: NVIDIA video libraries missing entries, H.264 stays on the CPU\n"); return 0; }
+  CUdevice dev; if(hw.cuInit(0) || hw.cuDeviceGet(&dev,devn)){ hw_fail=1; LOG("video: CUDA init failed on device %d, H.264 stays on the CPU\n",devn); return 0; }
+  if(hw.cuCtxCreate(&hw_ctx,0,dev)){ hw_fail=1; LOG("video: CUDA context failed, H.264 stays on the CPU\n"); return 0; }
+  CUVIDPARSERPARAMS pp; memset(&pp,0,sizeof pp);
+  pp.CodecType=HW_CODEC_H264; pp.ulMaxNumDecodeSurfaces=16; pp.ulErrorThreshold=100; pp.ulMaxDisplayDelay=0;
+  pp.pfnSequenceCallback=hw_seq_cb; pp.pfnDecodePicture=hw_decode_cb;
+  if(hw.create_parser(&hw_parser,&pp)){ hw_fail=1; LOG("video: cuvid parser failed, H.264 stays on the CPU\n"); return 0; }
+  LOG("video: NVDEC hardware decoder ready (CUDA device %d, H.264 on the GPU)\n",devn);
+  return 1;
+}
+
+/* (re)create the decoder for the stream's coded size; called from the first job so the size is known */
+static void hw_decoder(unsigned w, unsigned h){
+  if(hw_dec && hw_w==w && hw_h==h) return;
+  if(hw_dec){ hw.destroy_decoder(hw_dec); hw_dec=NULL; }
+  CUVIDDECODECREATEINFO ci; memset(&ci,0,sizeof ci);
+  ci.ulWidth=w; ci.ulHeight=h; ci.ulNumDecodeSurfaces=16;
+  ci.CodecType=HW_CODEC_H264; ci.ChromaFormat=HW_CHROMA_420; ci.ulCreationFlags=HW_CREATE_PREFERCUVID;
+  ci.OutputFormat=HW_SURFACE_NV12; ci.DeinterlaceMode=HW_DEINT_WEAVE;
+  ci.ulTargetWidth=w; ci.ulTargetHeight=h; ci.ulNumOutputSurfaces=4;
+  if(hw.create_decoder(&hw_dec,&ci)){ static int said; if(said<3){ said++; LOG("video: cuvid decoder %ux%u failed (%x)\n",w,h,0); } hw_w=w; hw_h=h; return; }
+  hw_w=w; hw_h=h;
+  LOG("video: NVDEC decoder for %ux%u H.264 on the GPU\n",w,h);
+}
+#endif /* SWR_NO_CUH264 */
+
+static int g_dec_fail;
 /* Keep VP9 pictures associated with their NVDEC output surface so VIC reads the right frame. */
 #ifdef SWR_HAVE_VP9
 typedef struct { u64 luma,display,used,owner; u8* y,*uv; u32 w,h,cap,frame; } DecodedSurface;
@@ -155,7 +361,17 @@ static DecodedSurface* decoded_surface_find(u64 luma){
 #endif
 static u8 g_last_hdr[512]; static u32 g_last_hdr_n;
 
+#ifndef SWR_NO_CUH264
+static int g_hw_on;   /* the NVDEC hardware path decoded the first picture */
+#endif
+
 static int dec_open(void){
+#ifndef SWR_NO_CUH264
+  const char* hw_e=getenv("SWR_HW_NVDEC");
+  if(!hw_e || atoi(hw_e)){            /* default: decode on the GPU's NVDEC engine, CPU only when asked off or unavailable */
+    if(hw_init()){ g_hw_on=1; return 1; }
+  }
+#endif
 #ifdef SWR_NO_H264
   if(!g_dec_fail){ g_dec_fail=1; LOG("video: this build has no H.264 decoder (the game's videos stay black)\n"); } return 0;
 #else
@@ -219,14 +435,31 @@ static void nvdec_execute(u32* r){
       if(bcap<o+slen+slen/4+16){ bcap=o+slen+slen/4+16; buf=realloc(buf,bcap); }
       for(p=0;p<slen;){ u32 L=((u32)bs[p]<<24)|((u32)bs[p+1]<<16)|((u32)bs[p+2]<<8)|bs[p+3]; buf[o++]=0; buf[o++]=0; buf[o++]=0; buf[o++]=1; memcpy(buf+o,bs+p+4,L); o+=L; p+=4+L; } }
     else { buf[o++]=0; buf[o++]=0; buf[o++]=1; memcpy(buf+o,bs,slen); o+=slen; } }
-  unsigned char* pl[3]={0,0,0}; SBufferInfo bi; memset(&bi,0,sizeof bi);
-  DECODING_STATE st=(*g_dec)->DecodeFrameNoDelay(g_dec,buf,(int)o,pl,&bi);
-  if(bi.iBufferStatus==1 && pl[0]) keep_frame(pl,&bi);
+  int st;
+#ifndef SWR_NO_CUH264
+  if(g_hw_on){
+    hw_decoder(rd32(ps,0x64)*16, rd32(ps,0x68)*16);
+    CUVIDSOURCEDATAPACKET pkt; memset(&pkt,0,sizeof pkt);
+    pkt.flags=0x08;                       /* CUVID_PKT_ENDOFPICTURE: this job carries exactly one picture */
+    pkt.payload_size=o; pkt.payload=buf;
+    st=hw.parse_video_data(hw_parser,&pkt);
+    while(g_pipe_n>2){   /* keep two pictures in flight, retire the oldest into g_fy/g_fuv for VIC */
+      hw_map_copy(g_pipe[g_pipe_head].pic_idx, g_pipe[g_pipe_head].w, g_pipe[g_pipe_head].h);
+      g_pipe_head=(g_pipe_head+1)&15; g_pipe_n--;
+    }
+  } else
+#endif
+  {
+    unsigned char* pl[3]={0,0,0}; SBufferInfo bi; memset(&bi,0,sizeof bi);
+    DECODING_STATE ds=(*g_dec)->DecodeFrameNoDelay(g_dec,buf,(int)o,pl,&bi);
+    st=ds;
+    if(bi.iBufferStatus==1 && pl[0]) keep_frame(pl,&bi);
+  }
   /* nvdec_status_s at method 0x424. players check it, a status of all zeros means the frame failed */
   { u64 st_iova=(u64)r[0x424/4]<<8; u8* sp= st_iova? iova_ptr(st_iova,16) : NULL;
     if(sp){ u32 mbs=rd32(ps,0x64)*rd32(ps,0x68); u32 v[4]={ st? 0 : mbs, st? mbs : 0, 100000, st? 1 : 0 }; memcpy(sp,v,16); } }
   { static u32 njobs; njobs++; if(njobs%120==0) LOG("video: %u NVDEC jobs so far, %u pictures decoded\n",njobs,g_vframes); }
-  { static int said; if(said<3 || (st && said<8)){ said++; LOG("video: NVDEC H.264 job: %ux%u MBs, %u bytes, decoder state %x, picture %s (%ux%u)\n",rd32(ps,0x64),rd32(ps,0x68),slen,(unsigned)st,bi.iBufferStatus==1? "out" : "pending",g_fw,g_fh); } }
+  { static int said; if(said<3 || (st && said<8)){ said++; LOG("video: NVDEC H.264 job: %ux%u MBs, %u bytes, decoder state %x, picture %s (%ux%u)\n",rd32(ps,0x64),rd32(ps,0x68),slen,(unsigned)st, st? "failed" : "out",g_fw,g_fh); } }
 #endif
 }
 

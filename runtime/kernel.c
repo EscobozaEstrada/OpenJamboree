@@ -647,7 +647,6 @@ static int nvrm_trace_on(void){ static int v=-1; if(v<0) v= getenv("SWR_TRACE_OF
 static int nvrm_cap(const char* nm){ int os=!strncmp(nm,"NvOsDrv",7); if(strstr(nm,"ErrorNotification")) return 4; return nvrm_trace_on()? (os? 400 : 150) : (os? 40 : 6); }
 static int guest_ok(u64 a, u64 n){ MemBlock b; if(a<0x10000) return 0; mem_query(a,&b); return b.state!=MS_FREE && a+n<=b.addr+b.size; }
 
-#ifdef _WIN32
 /* Jamboree v1.1.0 uses a shared board cursor. Keep its normal A selection and
    change only the two shortcuts registered by the turn menu. */
 static GuestFn jamboree_set_shortcut, jamboree_set_label, jamboree_set_string;
@@ -719,7 +718,6 @@ static void jamboree_board_pad_install(void){
   *shortcut=jamboree_board_shortcut;
   *label=jamboree_board_label;
 }
-#endif
 /* NvRmMem handles the driver made (NvRmMemHandleAllocAttr) and the memory they cover: a window texture whose pool
    reads back handle 0 gets the handle of the memory it sits in */
 #define NMH_MAX 1024
@@ -846,9 +844,7 @@ void hle_install(void){
     int with_info= strstr(nm,"ShowControllerSupport") && strstr(nm,"ControllerSupportResultInfo");
     g_disp[(a-g_code_lo)/4]= with_info? hle_ctrl_support : hle_ctrl_other; n++;
     LOG("hle: %s at %llx\n",nm,(unsigned long long)a); }
-#ifdef _WIN32
   jamboree_board_pad_install();
-#endif
   if(g_nhl) LOG("hle: %d sead::ExpHeap functions run under one lock (threads that share a core on the switch run at once here)\n",g_nhl);
   (void)n; }
 
