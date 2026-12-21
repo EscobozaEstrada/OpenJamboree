@@ -1,3 +1,10 @@
+OpenJamboree (unreleased) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
+
+- Linux: the game no longer hangs at the loading screen. The internal audio clock timer asked for a 64 KB thread
+  stack, which Linux glibc refuses once the static TLS and the guard page are counted inside it, so the audio
+  renderer never started and the game stayed at frames=0. Thread stacks are now at least 1 MB; the game boots into
+  the intro movie and plays.
+
 OpenJamboree 1.0.7 (2026-12-07) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
 
 - Widescreen: F1 > Graphics > Aspect ratio picks 16:10, 21:9, 32:9 or the window's shape (`aspect_ratio=` in the

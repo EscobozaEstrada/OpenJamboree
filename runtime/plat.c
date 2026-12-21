@@ -517,8 +517,9 @@ typedef struct { PThreadFn fn; void* arg; } TArg;
 static void* tstart(void* p){ TArg a=*(TArg*)p; free(p); a.fn(a.arg); return NULL; }
 
 int plat_thread(PThreadFn fn, void* arg, size_t stack){
+  if(stack < (1u<<20)) stack = (1u<<20);   /* Linux glibc includes static TLS + guard page in stacksize; 64 KB fails pthread_create */
   TArg* a=malloc(sizeof *a); a->fn=fn; a->arg=arg; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at,stack);
-  pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED); pthread_t t; int r=pthread_create(&t,&at,tstart,a); pthread_attr_destroy(&at); return r? -1 : 0; }
+  pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED); pthread_t t; int r=pthread_create(&t,&at,tstart,a); pthread_attr_destroy(&at); if(r) free(a); return r? -1 : 0; }
 
 void plat_thread_exit(void){ pthread_exit(NULL); }
 
