@@ -11,7 +11,7 @@ Last updated 2026-12-21. Keep this table current with every change (see `AGENTS.
 | --- | --- |
 | Boot, loading screen | works |
 | Linux boot | **fixed** (bug 41): the 64 KB audio clock thread's stack was below what Linux glibc allows, so the audio renderer never started and the game hung at frames=0. It now boots into the intro movie (972 frames in 30 s, movie decoded, audio playing) |
-| Linux local multiplayer | **fixed** (bug 42): every SDL2 gamepad is its own player (up to 8), like Windows (bug 36). Xbox buttons in Xbox places (bug 43): LB/RB = L/R (the movie skip), LT/RT = ZL/ZR, stick clicks = SL/SR. Joy-Con 2s join as players 3-4 through joy2con in separate mode (owner, 2026-12-21) |
+| Linux local multiplayer | **fixed** (bug 42): every SDL2 gamepad is its own player (up to 8), like Windows (bug 36). Xbox buttons in Xbox places (bug 43): LB/RB = L/R (the movie skip), LT/RT = ZL/ZR, stick clicks = L3/R3; the face diamond's swapped B/X bits (bug 44). Joy-Con 2s join as players 3-4 through joy2con in separate mode (owner, 2026-12-21) |
 | Linux intro movie decode | NVIDIA NVDEC hardware H.264 (`SWR_HW_NVDEC`, default on when libcuda/libnvcuvid load), OpenH264 on the CPU as fallback and with `SWR_HW_NVDEC=0`. The owner preferred the CPU picture and pace on 2026-12-21; the hardware path decodes 1:1 with no failures but stuttered (NVDEC engine idle, decode on CUDA cores) |
 | White screen freeze after the loading screen | **fixed** (bug 1) |
 | Intro movie (bq_op.mp4, H.264 via NVDEC → OpenH264) | 60 FPS source, ~3 min 16 s, unskippable on first boot (same as console). See bug 24 for measured playback. |
@@ -874,11 +874,23 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   1→bit 0, 2→bit 3, 3→bit 2) and kept the Windows shoulder choice (L3/R3 = L/R, LB/RB = ZL/ZR), which on an
   Xbox pad means the movie-skip L+R is both thumbsticks clicked in.
 - Fix: face buttons direct like Windows (A B X Y = bits 0-3); shoulders and triggers in the Xbox places:
-  LB/RB = L/R (bits 4/5), LT/RT = ZL/ZR (bits 6/7), stick clicks = SL/SR (bits 8/9). Start/Back = bits 10/11
+  LB/RB = L/R (bits 6/7), LT/RT = ZL/ZR (bits 8/9), stick clicks = StickL/StickR (bits 4/5). Start/Back = bits 10/11
   and the d-pad = bits 12-15 as before. `video_poll` now logs every button change (`input: buttons ...`) to make
   pad problems diagnosable from the log alone.
-- Check: the owner's LB+RB arrived as `30` (L+R) and A as bit 0; the movie's own skip prompt still did not react
-  to L+R on this build (seen in the playtest log; F8 4x runs the movie out).
+- Check: the owner's LB+RB arrived as `c0` (L+R) on the fixed build and A as bit 0; the movie's own skip prompt
+  still did not react to L+R on this build (seen in the playtest log; F8 4x runs the movie out).
+
+### Bug 44: the game's face diamond reads bit 1 as X and bit 2 as B (fixed: swap those two bits)
+- Symptom (owner's kids, 2026-12-21): after bug 43's direct mapping, only A and Y behaved on the Xbox pads;
+  pressing B did X's action and pressing X did B's action.
+- Cause: Jamboree's face-button diamond compares the pressed HidNpad bits against its own order, in which bit 1
+  is X and bit 2 is B — the reverse of the standard HidNpadButton order the direct table sent. The Joy-Cons
+  through joy2con kept the same bit order, so one global swap keeps both controller types consistent.
+- Fix: `pad_sample` sends Xbox B (SDL 1) to bit 2 and Xbox X (SDL 2) to bit 1; A (bit 0) and Y (bit 3) stay
+  direct. `pad_poll` also logs each player's button changes (`input: p2 buttons ...`), so players 2-8 are
+  diagnosable from the log too, not just player 1.
+- Check (owner's kids, 2026-12-21): after the rebuild they stopped complaining; A confirms, B cancels and the
+  diamond's other two buttons do their own actions. Full four-player verification stays M22.
 
 ## 3. Features added
 
@@ -1132,6 +1144,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
+| 2026-12-21 | Linux, face diamond (owner's kids) | After bug 43 the kids still said the Xbox face buttons were wrong: only A and Y behaved, B did X and X did B (bug 44). Per-player logging (`input: p2 buttons ...`) showed the bits arriving standard; the game's diamond reads bit 1 as X and bit 2 as B. Swapped those two bits in `pad_sample`; after the rebuild the kids stopped complaining. Joy-Cons dropped again mid-session (right one's reconnect timed out); SYNC presses rejoin them live | works (kids' verdict); M22 pending |
 | 2026-12-21 | Linux, four controllers (owner, foreground) | Owner played on Linux with two Xbox Series X pads plus two Joy-Con 2s (joy2con, separate mode). The Xbox pads first did nothing at the title: the Linux table rotated the face buttons (A↔B, X↔Y) and put L/R on the stick clicks, so LB+RB arrived as ZL+ZR (bug 43). After the fix A/B/X/Y and LB+RB = L+R register (`input: buttons` log). The intro movie (~6.5 min of footage) ignores the game's own L+R skip prompt on this build; F8 4x runs it out. joy2con reconnected both Joy-Cons mid-game and the game took them as players 3-4 live (npad No3/No4), no restart. CPU decode (OpenH264) at ~28-37 FPS; the owner preferred it to the NVDEC hardware path, which decoded 1:1 but stuttered | works; Joy-Con buttons in the game not yet confirmed by the owner (M22) |
 | 2026-12-21 | Linux boot (background, bug 41) | First Linux runs on the owner's machine (i7-7700HQ): the game hung at the loading screen with frames=0 (bug 41: the 64 KB audio clock thread failed `pthread_create` on glibc). After the fix, a 30 s background run reached frames=972 with 839 NVDEC pictures decoded, ADPCM voices playing and 35.7 FPS, no warnings; the cause-finding 45 s run on the same fix had 0 warnings and 1079 pictures decoded. | fixed (bug 41) |
 | 2026-12-07 | Widescreen with 1.0.6 merged (owner, then background) | Branch build rebuilt after main 1.0.6 (local multiplayer) was merged in: the runtime only changed, so the code DLL was kept. Background boot to a board intro, no errors. Owner playtest of that build: everything working, widescreen and several controllers (M21). | works (M21) |
@@ -1235,7 +1248,7 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
 | M20 | Several controllers (bug 36) | Pair two to four controllers and start the game. Is each one its own player (check the log's `input: gamepad ... player N` lines), in the order they connected? Start a party with as many players: does each controller move its own character and play its own minigame side? Unplug and replug player 2's controller: does it come back as player 2? With `multi_controller=0`, do all controllers play as player 1 again? With a Switch and an Xbox controller: on each player's turn, after their first press, do the four-dot prompts show their own controller's positions (bug 37)? | confirmed 2026-12-07: separate controllers work as separate players (owner); the mixed-layout prompts weren't reported on separately |
 | M21 | Widescreen (F1, Graphics) | Set Aspect ratio to 21:9 with a 21:9 window or fullscreen on an ultrawide screen (or 32:9). Do the board, characters and HUD look right, and does switching back to 16:9 (console) look normal straight away? Play a minigame or two at the wide shape: anything cut off, stretched or empty at the sides? | confirmed 2026-12-07: the owner played the widescreen branch build (with 1.0.6 local multiplayer merged in) and everything worked |
 | M12 | Xbox and Switch board and balloon buttons | Switch between physical Xbox and Switch Pro pads while each menu is open. Check A for Dice Block or the balloon destination, X for Look Around, and Y for Board. | pending |
-| M22 | Linux four players (bugs 42-43) | On Linux: start a party with 4 (two Xbox pads, two Joy-Con 2s in joy2con separate mode). Does each controller move its own character? Do the Joy-Cons' buttons work in the menus (they have no A/B/X/Y diamond: the four direction buttons, stick, SL/SR and −/+)? Does LB+RB skip the intro movie? Is the CPU decode (`SWR_HW_NVDEC=0`) or the NVDEC hardware path (`SWR_HW_NVDEC=1`, default) preferred for picture and smoothness? | pending |
+| M22 | Linux four players (bugs 42-44) | On Linux: start a party with 4 (two Xbox pads, two Joy-Con 2s in joy2con separate mode). Does each controller move its own character? Do the Joy-Cons' buttons work in the menus (they have no A/B/X/Y diamond: the four direction buttons, stick, SL/SR and −/+)? Does LB+RB skip the intro movie? Is the CPU decode (`SWR_HW_NVDEC=0`) or the NVDEC hardware path (`SWR_HW_NVDEC=1`, default) preferred for picture and smoothness? | Xbox face buttons and shoulders verified by the owner's kids (bugs 43-44); Joy-Con menu buttons and the movie skip still pending |
 
 ## 8. Next steps
 

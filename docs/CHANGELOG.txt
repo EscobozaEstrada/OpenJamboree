@@ -2,7 +2,8 @@ OpenJamboree (unreleased) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4
 
 - Linux: local multiplayer. Every connected controller is its own player (up to 8), like Windows: the first is
   player 1 (which also has the keyboard), the next player 2, and so on. Xbox buttons take the Xbox places: LB/RB
-  are L/R (the intro movie's skip), LT/RT are ZL/ZR and the stick clicks are SL/SR. Joy-Con 2s work as separate
+  are L/R (the intro movie's skip), LT/RT are ZL/ZR and the stick clicks are L3/R3; the face buttons follow the
+  Xbox labels with the game's diamond order (its B and X live on swapped bits). Joy-Con 2s work as separate
   players through joy2con's separate mode.
 - Linux: the intro movie's H.264 can decode on the GPU's NVDEC engine (NVIDIA driver's libcuda/libnvcuvid, loaded
   at run time); without them, or with `SWR_HW_NVDEC=0`, it decodes on the CPU with OpenH264 as before.

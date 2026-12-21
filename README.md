@@ -99,7 +99,8 @@ Each controller is its own player for local multiplayer, in the order they conne
 also has the keyboard), the next player 2, and so on. A controller keeps its player while it stays connected.
 `multi_controller=0` in the `.ini` makes every controller play as player 1.
 On Linux (X11) the same applies with SDL2 game controllers: an Xbox pad's LB/RB are L/R (the intro movie's skip),
-LT/RT are ZL/ZR and the stick clicks are SL/SR; Joy-Con 2s work as separate players through joy2con's separate
+LT/RT are ZL/ZR and the stick clicks are L3/R3; the face buttons follow the Xbox labels, with the game's diamond
+order (its B and X live on swapped bits). Joy-Con 2s work as separate players through joy2con's separate
 mode. The intro movie's H.264 decodes on the GPU's NVDEC engine when the NVIDIA driver's libraries are present
 (`SWR_HW_NVDEC=0` keeps it on the CPU).
 Button prompts on OpenGL follow the controller used last, so on the board they show the layout of the player whose

@@ -109,10 +109,14 @@ static void pads_scan(void){
 
 /* one controller -> Switch HidNpadButton bits + sticks; SDL's Y axes point down, the Switch's up.
    HidNpadButton layout (matches pad_win32.c and keymap() below):
-   A/B/X/Y = bits 0-3 (Xbox labels), StickL/StickR (L3/R3) = bits 4/5, L/R (LB/RB) = bits 6/7,
-   ZL/ZR (LT/RT = SDL axes 4/5) = bits 8/9, Plus/Minus (Start/Back) = bits 10/11, D-pad = bits 12-15. */
+   A/B/X/Y = bits 0-3, StickL/StickR (L3/R3) = bits 4/5, L/R (LB/RB) = bits 6/7,
+   ZL/ZR (LT/RT = SDL axes 4/5) = bits 8/9, Plus/Minus (Start/Back) = bits 10/11, D-pad = bits 12-15.
+   The Xbox places: the shoulders are L/R (the movie skip and the menu pair), the triggers ZL/ZR.
+   Face buttons: the game's diamond takes bit 1 as X and bit 2 as B (owner's kids, 2026-12-21: pressing
+   B did X and X did B while A and Y were right), so Xbox B (SDL 1) goes to bit 2 and Xbox X (SDL 2)
+   to bit 1; A (0) and Y (3) stay direct. */
 static void pad_sample(SDLGC* g, u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
-  static const struct { int sdl, bit; } m[]={{0,0},{1,1},{2,2},{3,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
+  static const struct { int sdl, bit; } m[]={{0,0},{1,2},{2,1},{3,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
   u64 btn=0;
   for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl.Button(g,m[i].sdl)) btn|=1ull<<m[i].bit;
   if(g_pad_by_position) btn=(btn&~15ull)|((btn&0xA)>>1)|((btn&5)<<1);   /* Switch positions: A<->B, X<->Y */
@@ -137,12 +141,16 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     if(!*lx && !*ly){ *lx=plx; *ly=ply; } if(!*rx && !*ry){ *rx=prx; *ry=pry; }
   }
   u32 players=1;   /* bit 0: player 1 (keyboard), always present */
+  static u64 last[WIN_PAD_PLAYERS]; static int init;
+  for(int s=0;s<WIN_PAD_PLAYERS;s++) if(!init) last[s]=~0ull;
+  init=1;
   for(int s=1;s<WIN_PAD_PLAYERS;s++){
     PadState* o=&g_pad_player[s];
-    if(!g_pads[s]){ memset(o,0,sizeof *o); continue; }
+    if(!g_pads[s]){ memset(o,0,sizeof *o); last[s]=~0ull; continue; }
     u64 sb=0; i32 slx=0,sly=0,srx=0,sry=0;
     pad_sample(g_pads[s],&sb,&slx,&sly,&srx,&sry);
     o->buttons=sb; o->lx=slx; o->ly=sly; o->rx=srx; o->ry=sry;
+    if(sb!=last[s]){ last[s]=sb; LOG("input: p%d buttons %llx sticks %d,%d,%d,%d\n",s+1,(unsigned long long)sb,slx,sly,srx,sry); }
     players|=1u<<s;
   }
   g_pad_players=players;
