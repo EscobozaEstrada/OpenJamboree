@@ -112,11 +112,13 @@ static void pads_scan(void){
    A/B/X/Y = bits 0-3, StickL/StickR (L3/R3) = bits 4/5, L/R (LB/RB) = bits 6/7,
    ZL/ZR (LT/RT = SDL axes 4/5) = bits 8/9, Plus/Minus (Start/Back) = bits 10/11, D-pad = bits 12-15.
    The Xbox places: the shoulders are L/R (the movie skip and the menu pair), the triggers ZL/ZR.
-   Face buttons: the game's diamond takes bit 1 as X and bit 2 as B (owner's kids, 2026-12-21: pressing
-   B did X and X did B while A and Y were right), so Xbox B (SDL 1) goes to bit 2 and Xbox X (SDL 2)
-   to bit 1; A (0) and Y (3) stay direct. */
+   Face buttons: direct HidNpad order (A bit 0, B bit 1, X bit 2, Y bit 3), same as the Windows backend. The
+   owner's kids reported B/X inverted on 2026-12-21; the game's diamond reads bit 1 as X and bit 2 as B in the
+   party menus, so a swapped table (B→bit 2, X→bit 1) was tried first and the complaint persisted unchanged in
+   the minigame, where bottom=A (jump) is confirmed correct. Kept direct: it matches Windows, and the remaining
+   mismatch is the minigame's own diamond prompt art, not the bits (M22). */
 static void pad_sample(SDLGC* g, u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
-  static const struct { int sdl, bit; } m[]={{0,0},{1,2},{2,1},{3,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
+  static const struct { int sdl, bit; } m[]={{0,0},{1,1},{2,2},{3,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
   u64 btn=0;
   for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl.Button(g,m[i].sdl)) btn|=1ull<<m[i].bit;
   if(g_pad_by_position) btn=(btn&~15ull)|((btn&0xA)>>1)|((btn&5)<<1);   /* Switch positions: A<->B, X<->Y */

@@ -880,17 +880,20 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
 - Check: the owner's LB+RB arrived as `c0` (L+R) on the fixed build and A as bit 0; the movie's own skip prompt
   still did not react to L+R on this build (seen in the playtest log; F8 4x runs the movie out).
 
-### Bug 44: the game's face diamond reads bit 1 as X and bit 2 as B (fixed: swap those two bits)
-- Symptom (owner's kids, 2026-12-21): after bug 43's direct mapping, only A and Y behaved on the Xbox pads;
-  pressing B did X's action and pressing X did B's action.
-- Cause: Jamboree's face-button diamond compares the pressed HidNpad bits against its own order, in which bit 1
-  is X and bit 2 is B — the reverse of the standard HidNpadButton order the direct table sent. The Joy-Cons
-  through joy2con kept the same bit order, so one global swap keeps both controller types consistent.
-- Fix: `pad_sample` sends Xbox B (SDL 1) to bit 2 and Xbox X (SDL 2) to bit 1; A (bit 0) and Y (bit 3) stay
-  direct. `pad_poll` also logs each player's button changes (`input: p2 buttons ...`), so players 2-8 are
-  diagnosable from the log too, not just player 1.
-- Check (owner's kids, 2026-12-21): after the rebuild they stopped complaining; A confirms, B cancels and the
-  diamond's other two buttons do their own actions. Full four-player verification stays M22.
+### Bug 44: kids report B/X inverted on the Xbox pads; the game's party diamond reads bit 1 as X and bit 2 as B (investigated)
+- Symptom (owner's kids, 2026-12-21): after bug 43 only A and Y behaved on the Xbox pads; pressing B did X's
+  action and pressing X did B's. The complaint stayed the same after the two bits were swapped, and in a
+  minigame demo the bottom button (A, jump) was confirmed correct in both orders.
+- Cause: Jamboree's party-menu diamond compares the pressed HidNpad bits against its own order, in which bit 1
+  is X and bit 2 is B — the reverse of the standard HidNpadButton order. The minigame draws its diamond from a
+  different prompt sheet that is not in the runtime's icon-swap list, so its filled button points at the Switch
+  position instead of the Xbox one.
+- Fix: the bits were swapped (B→bit 2, X→bit 1) and the complaint persisted unchanged in the minigame, so they
+  were reverted to the direct HidNpad order (A=0, B=1, X=2, Y=3), matching the Windows backend; bottom=A/jump is
+  right in both orders. The remaining mismatch is the minigame's prompt art, not the bits — M22.
+- Check (owner, 2026-12-21): the calibration sequence (top/left/right/bottom ×3) logged as top→`8`, left→`2`
+  (swapped build), right→`4`, bottom→`1`; bottom = jump confirmed in the minigame. `pad_poll` logs every
+  player's button changes (`input: pN buttons ...`), so players 2-8 are diagnosable from the log too.
 
 ## 3. Features added
 
@@ -1144,7 +1147,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
-| 2026-12-21 | Linux, face diamond (owner's kids) | After bug 43 the kids still said the Xbox face buttons were wrong: only A and Y behaved, B did X and X did B (bug 44). Per-player logging (`input: p2 buttons ...`) showed the bits arriving standard; the game's diamond reads bit 1 as X and bit 2 as B. Swapped those two bits in `pad_sample`; after the rebuild the kids stopped complaining. Joy-Cons dropped again mid-session (right one's reconnect timed out); SYNC presses rejoin them live | works (kids' verdict); M22 pending |
+| 2026-12-21 | Linux, face diamond (owner's kids) | After bug 43 the kids still said the Xbox face buttons were wrong: only A and Y behaved, B did X and X did B (bug 44). Per-player logging (`input: p2 buttons ...`) showed the bits arriving standard; the game's party diamond reads bit 1 as X and bit 2 as B. Swapped those two bits; the complaint persisted in a minigame demo (where bottom = A/jump is confirmed right in both orders), so the bits went back to the direct HidNpad order and the minigame's own prompt art is the remaining suspect (M22) | investigated; party menus want the swap, minigame wants direct |
 | 2026-12-21 | Linux, four controllers (owner, foreground) | Owner played on Linux with two Xbox Series X pads plus two Joy-Con 2s (joy2con, separate mode). The Xbox pads first did nothing at the title: the Linux table rotated the face buttons (A↔B, X↔Y) and put L/R on the stick clicks, so LB+RB arrived as ZL+ZR (bug 43). After the fix A/B/X/Y and LB+RB = L+R register (`input: buttons` log). The intro movie (~6.5 min of footage) ignores the game's own L+R skip prompt on this build; F8 4x runs it out. joy2con reconnected both Joy-Cons mid-game and the game took them as players 3-4 live (npad No3/No4), no restart. CPU decode (OpenH264) at ~28-37 FPS; the owner preferred it to the NVDEC hardware path, which decoded 1:1 but stuttered | works; Joy-Con buttons in the game not yet confirmed by the owner (M22) |
 | 2026-12-21 | Linux boot (background, bug 41) | First Linux runs on the owner's machine (i7-7700HQ): the game hung at the loading screen with frames=0 (bug 41: the 64 KB audio clock thread failed `pthread_create` on glibc). After the fix, a 30 s background run reached frames=972 with 839 NVDEC pictures decoded, ADPCM voices playing and 35.7 FPS, no warnings; the cause-finding 45 s run on the same fix had 0 warnings and 1079 pictures decoded. | fixed (bug 41) |
 | 2026-12-07 | Widescreen with 1.0.6 merged (owner, then background) | Branch build rebuilt after main 1.0.6 (local multiplayer) was merged in: the runtime only changed, so the code DLL was kept. Background boot to a board intro, no errors. Owner playtest of that build: everything working, widescreen and several controllers (M21). | works (M21) |
