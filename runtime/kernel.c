@@ -719,6 +719,48 @@ static void jamboree_board_pad_install(void){
   *shortcut=jamboree_board_shortcut;
   *label=jamboree_board_label;
 }
+
+/* Thwomp the Difference (mg0116, bug 42): each picture's position prompt is one
+   texture with the right dot lit (pane x_clover), turned by table[i] * 90 degrees
+   (counterclockwise): {2,1,3,0} = left, top, bottom, right = Switch Y, X, B, A.
+   With the pad mapped by label those buttons sit at top, left, right, bottom on an
+   Xbox pad, so the quarter turns become 3 - r. The table lives in the module's
+   read-only data, which ldr:ro copies again on every load; it is set at the entry
+   of the function that turns the panes, for the layout active at that moment. */
+static GuestFn jamboree_mg0116_turn;
+static u64 jamboree_mg0116_table;
+
+static void jamboree_mg0116_prompts(CPU* c, u64 entry){
+  static const u32 nintendo[4]={2,1,3,0}, xbox[4]={1,2,0,3};
+  if(guest_ok(jamboree_mg0116_table,sizeof nintendo)){
+    u8* table=GP(jamboree_mg0116_table);
+    const u32* want=hid_xbox_layout()? xbox : nintendo;
+    if((!memcmp(table,nintendo,sizeof nintendo) || !memcmp(table,xbox,sizeof xbox)) && memcmp(table,want,sizeof nintendo)){
+      memcpy(table,want,sizeof nintendo);
+      static int said;
+      if(said<sw2_cap(16)){ said++; LOG("mg0116: picture prompts set to the %s positions\n",want==xbox? "Xbox" : "Switch"); }
+    }
+  }
+  jamboree_mg0116_turn(c,entry);
+}
+
+static void jamboree_minigame_prompts_install(void){
+  if(g_title_id!=0x0100965017338000ull || getenv("SWR_NO_ICON_SWAP")) return;
+  static const u8 mg0116_id[]={0xdd,0x3f,0xd5,0xba,0xda,0x59,0x66,0x23,0x6a,0x1b,0xde,0x26,0x54,0xbe,0xf1,0x48,0x18,0x8a,0xd6,0x20};
+  for(u32 i=0;i<g_mod->nmods;i++){
+    const SwrModInfo* m=&g_mod->mods[i];
+    if(strcmp(m->name,"romfs/nro/NX_Release/mg0116.nro") || memcmp(m->build_id,mg0116_id,sizeof mg0116_id)) continue;
+    u64 turn_pc=m->base+0x28680;
+    if(turn_pc<g_code_lo || turn_pc>=g_code_hi) return;
+    GuestFn* turn=&g_disp[(turn_pc-g_code_lo)/4];
+    if(!*turn) return;
+    jamboree_mg0116_turn=*turn;
+    jamboree_mg0116_table=m->base+0x5C664;
+    *turn=jamboree_mg0116_prompts;
+    LOG("mg0116: picture prompts follow the pad layout (bug 42)\n");
+    return;
+  }
+}
 #endif
 /* NvRmMem handles the driver made (NvRmMemHandleAllocAttr) and the memory they cover: a window texture whose pool
    reads back handle 0 gets the handle of the memory it sits in */
@@ -848,6 +890,7 @@ void hle_install(void){
     LOG("hle: %s at %llx\n",nm,(unsigned long long)a); }
 #ifdef _WIN32
   jamboree_board_pad_install();
+  jamboree_minigame_prompts_install();
 #endif
   if(g_nhl) LOG("hle: %d sead::ExpHeap functions run under one lock (threads that share a core on the switch run at once here)\n",g_nhl);
   (void)n; }

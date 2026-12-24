@@ -1,3 +1,8 @@
+OpenJamboree (unreleased) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
+
+- Thwomp the Difference: with an Xbox controller, the dots under the pictures now point at the Xbox button that
+  picks each picture, instead of the Switch position (issue #63).
+
 OpenJamboree 1.0.7 (2026-12-07) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
 
 - Widescreen: F1 > Graphics > Aspect ratio picks 16:10, 21:9, 32:9 or the window's shape (`aspect_ratio=` in the
