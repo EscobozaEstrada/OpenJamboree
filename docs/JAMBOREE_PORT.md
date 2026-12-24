@@ -39,7 +39,7 @@ Last updated 2026-12-24. Keep this table current with every change (see `AGENTS.
 | Results star graph | **fixed** (bug 17) |
 | Minigame Bay sea | **fixed** (bug 18): no more black stripes |
 | Input | Windows reads Xbox and Switch Pro Controllers through SDL3, with XInput fallback. Local multiplayer is done: each controller is its own player (bug 36, owner-confirmed with real controllers, M20): the first is player 1 (with the keyboard), the next player 2, up to 8; `multi_controller=0` makes every controller player 1 again. A confirms Dice Block, X opens Look Around, and Y opens Board. `pad_buttons=1` forces Switch positions. F9 switches to one Joy-Con mode |
-| Button prompts | Windows OpenGL follows the active controller for the shared face-button glyphs and balloon destination icons (bugs 11 and 22), and for the picture prompts in Thwomp the Difference (bug 42, not yet checked in play); other minigames that turn one icon may still show Switch positions |
+| Button prompts | Windows OpenGL follows the active controller for the shared face-button glyphs and balloon destination icons (bugs 11 and 22), and for the picture prompts in Thwomp the Difference (bug 42); other minigames that turn one icon may still show Switch positions |
 | Minigame select background | worked around (bug 12): the board shows behind the list instead of black; the real cause is open |
 | Esc | no longer quits on a tap: hold it 1.5 s (the title bar says so) |
 | Audio | audren mixer runs (DSP-ADPCM voices, BFSTM streams); a stalled output device no longer freezes the game (bug 20). Not checked by ear |
@@ -827,7 +827,7 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   launcher's shared keys, replaced by per-game keys in 1.0.3 (#35). The RX 9070 XT review is the same crash as issue
   #32 (bug 34): AMD remains untested.
 
-### Bug 42: Thwomp the Difference showed the Switch positions under its pictures with an Xbox pad (fixed, untested in play)
+### Bug 42: Thwomp the Difference showed the Switch positions under its pictures with an Xbox pad (fixed)
 - Symptom (issue #63, player with 8BitDo pads in X-input mode, `pad_buttons=0`): in Thwomp the Difference
   (`mg0116.nro`) the four-dot prompt under each picture kept the Switch positions. Under one picture the top dot was
   lit; the player pressed the top Xbox button (Y), which sends Switch Y, and another picture was picked. The board
@@ -843,10 +843,14 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   table holds one of those two, and ldr:ro restores it on every load. The buttons the game reads don't change. Log:
   `mg0116: picture prompts follow the pad layout (bug 42)` at start, `mg0116: picture prompts set to the Xbox
   positions` when applied. `SWR_NO_ICON_SWAP=1` turns it off.
-- Check: builds; a background boot installs the hook and exits normally. The minigame itself wasn't reached in a test
-  run, so the result in play is owner check M22 (or the reporter's). Assumption to confirm there: ui2d's positive Z
-  rotation is counterclockwise (so table value 1 = top). If the dots come out mirrored the other way, the mapping
-  becomes r ^ 1.
+- Check (background, 2026-12-24, `minigame-bay` checkpoint, Free Play, Thwomp the Difference, two runs of the branch
+  build): with `pad_buttons=0` (Xbox layout) the four-picture questions showed top, left, right, bottom (Xbox Y, X,
+  B, A) and the three-picture ones top, left, bottom (the game uses Y, X, A there). The log said `picture prompts set
+  to the Xbox positions` when the minigame loaded. Pressing X picked the picture with the left dot, Y the one with
+  the top dot. With `pad_buttons=1` (Switch layout) the same questions showed the stock left, top, bottom, right and
+  left, top, right, the table was left alone (no "set to" line), and Y picked the picture with the left dot. So
+  ui2d's positive rotation is counterclockwise, as assumed. Not covered: changing layout during the minigame (a real
+  Xbox and Switch pad, owner check M22). `pad_buttons` is read at start only; background mode ignores real pads.
 - Same pattern elsewhere (not fixed yet): the layouts of mg0121, mg0903, mg0905 and mg0913 also use `icon_right` or
   `x_clover`; see next steps.
 
@@ -1100,7 +1104,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
-| 2026-12-24 | Thwomp the Difference (issue #63, background) | Player report: with an Xbox pad and `pad_buttons=0` the dots under the pictures kept the Switch positions. Found the minigame turns one icon per picture from a table in `mg0116.nro`; the runtime now sets that table for the active layout (bug 42). Background boot: hook installed, normal exit. Not reached in play yet. | fix in, check M22 |
+| 2026-12-24 | Thwomp the Difference (issue #63, background) | Player report: with an Xbox pad and `pad_buttons=0` the dots under the pictures kept the Switch positions. Found the minigame turns one icon per picture from a table in `mg0116.nro`; the runtime now sets that table for the active layout (bug 42). Background replays from `minigame-bay` with `pad_buttons=0` and `=1`: the dots show the Xbox positions (top, left, right, bottom) and the stock Switch ones respectively, and X / Y picked the picture with the matching dot. | fixed; physical pad switch is M22 |
 | 2026-12-07 | Widescreen with 1.0.6 merged (owner, then background) | Branch build rebuilt after main 1.0.6 (local multiplayer) was merged in: the runtime only changed, so the code DLL was kept. Background boot to a board intro, no errors. Owner playtest of that build: everything working, widescreen and several controllers (M21). | works (M21) |
 | 2026-12-06 | Widescreen (background, owner) | Owner: after switching back to 16:9 the board looked squeezed (Mario thin); fixed as bug 39. Owner asked for the HUD to keep its shape before shipping; fixed as bug 40. Background: 16:9 to 21:9 to 32:9 and back on Mega Wiggler's Tree Party, 3D and HUD at the right shape 2 s after each switch, no crash. At 32:9 some scenes (the minigame preview) show black past the level's edge, as on the emulator mod. | fixed; edges at 32:9 open |
 | 2026-12-03 | Release 1.0.3 (background) | Built from a fresh clone of `main` at a300468 (38.1 MB, 752 files, no game files, keys, logs or personal paths). Unzipped into an empty folder, `OpenJamboree.exe prepare` built the game from the owner's `.nsp` in 16 minutes, wrote `recompdata/setup.log`, and the marker says release `1.0.3`, game 1.1.0. The game booted into the intro movie in background mode, with the new log header (`build: OpenJamboree 1.0.3, game 1.1.0 (code 3d58c3215ca0e8e8)`) and no driver messages. GitHub's `digest` for the uploaded zip matched its local SHA-256 (4778272225b8...), and `OpenJamboree update` from that install reported "You have the latest version (1.0.3)". | works |
@@ -1201,7 +1205,7 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
 | M18 | Start screen and Recomp Launcher | Run `OpenJamboree.exe` in the project folder: does Play start the game with your saves? Try Settings (change a value, check it in game), Tools (back up saves, shortcut) and Game files (Build again shows progress), with the mouse, keys and a controller. F11 toggles fullscreen. Then add the release to the Recomp Launcher from a folder (Developer tools): does Easy Setup ask for the game and keys, build, and play? | pending |
 | M20 | Several controllers (bug 36) | Pair two to four controllers and start the game. Is each one its own player (check the log's `input: gamepad ... player N` lines), in the order they connected? Start a party with as many players: does each controller move its own character and play its own minigame side? Unplug and replug player 2's controller: does it come back as player 2? With `multi_controller=0`, do all controllers play as player 1 again? With a Switch and an Xbox controller: on each player's turn, after their first press, do the four-dot prompts show their own controller's positions (bug 37)? | confirmed 2026-12-07: separate controllers work as separate players (owner); the mixed-layout prompts weren't reported on separately |
 | M21 | Widescreen (F1, Graphics) | Set Aspect ratio to 21:9 with a 21:9 window or fullscreen on an ultrawide screen (or 32:9). Do the board, characters and HUD look right, and does switching back to 16:9 (console) look normal straight away? Play a minigame or two at the wide shape: anything cut off, stretched or empty at the sides? | confirmed 2026-12-07: the owner played the widescreen branch build (with 1.0.6 local multiplayer merged in) and everything worked |
-| M22 | Thwomp the Difference with an Xbox pad (bug 42, issue #63) | With `pad_buttons=0` and an Xbox controller, play Thwomp the Difference (Minigame Bay, Free Play). Under each picture, does the lit dot sit on the Xbox button that picks it (press that button: is that picture chosen)? With a Switch Pro Controller or `pad_buttons=1`, are the Switch positions back? | pending |
+| M22 | Thwomp the Difference with an Xbox pad (bug 42, issue #63) | With `pad_buttons=0` and an Xbox controller, play Thwomp the Difference (Minigame Bay, Free Play). Under each picture, does the lit dot sit on the Xbox button that picks it (press that button: is that picture chosen)? Then press something on a Switch Pro Controller and wait for the next question: are the Switch positions back? | pending (both layouts passed in background replays 2026-12-24) |
 | M12 | Xbox and Switch board and balloon buttons | Switch between physical Xbox and Switch Pro pads while each menu is open. Check A for Dice Block or the balloon destination, X for Look Around, and Y for Board. | pending |
 
 ## 8. Next steps
@@ -1246,7 +1250,7 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
     while the player keeps playing (mkw-recomp's `prepare.py --next`).
 13. Identify the work limiting fast-forward in heavy scenes and measure same-landmark progression on a CPU board
     turn and in an active minigame (F8 cycles 1x, 2x, 4x; `SWR_SPEED` in section 4 starts at a speed).
-16. Check bug 42 in play (M22). Then look at the other minigames whose layouts turn one icon (`icon_right` /
+16. Bug 42 with real pads switching mid-minigame (M22). Then look at the other minigames whose layouts turn one icon (`icon_right` /
     `x_clover`): mg0121, mg0903, mg0905, mg0913. Each needs its own table or rotation found, as in bug 42.
 
 ## 9. Board coverage
