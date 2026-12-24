@@ -39,7 +39,7 @@ Last updated 2026-12-24. Keep this table current with every change (see `AGENTS.
 | Results star graph | **fixed** (bug 17) |
 | Minigame Bay sea | **fixed** (bug 18): no more black stripes |
 | Input | Windows reads Xbox and Switch Pro Controllers through SDL3, with XInput fallback. Local multiplayer is done: each controller is its own player (bug 36, owner-confirmed with real controllers, M20): the first is player 1 (with the keyboard), the next player 2, up to 8; `multi_controller=0` makes every controller player 1 again. A confirms Dice Block, X opens Look Around, and Y opens Board. `pad_buttons=1` forces Switch positions. F9 switches to one Joy-Con mode |
-| Button prompts | Windows OpenGL follows the active controller for the shared face-button glyphs and balloon destination icons (bugs 11 and 22), and for the picture prompts in Thwomp the Difference (bug 42); other minigames that turn one icon may still show Switch positions |
+| Button prompts | Windows OpenGL follows the active controller for the shared face-button glyphs and balloon destination icons (bugs 11 and 22), and for the button icons drawn as layout panes in minigames, popups and on the board (bug 42) |
 | Minigame select background | worked around (bug 12): the board shows behind the list instead of black; the real cause is open |
 | Esc | no longer quits on a tap: hold it 1.5 s (the title bar says so) |
 | Audio | audren mixer runs (DSP-ADPCM voices, BFSTM streams); a stalled output device no longer freezes the game (bug 20). Not checked by ear |
@@ -396,6 +396,8 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   upload so the bottom dot is filled in both states for Xbox. The Nintendo layout uses the stock texture
   positions. Keeping the guest shortcuts and glyph codes consistent lets the prompt positions update
   during a turn when switching controllers. `pad_buttons=1` forces Switch positions.
+- Since bug 42 the balloon icon is turned as a layout pane like the other button icons; the texture rotation on upload
+  described above is gone.
 - The Windows backend uses SDL3 gamepad types and recent button or deliberate stick activity to select
   the active pad. A board replay and native SDL3 startup are separate from a physical USB/Bluetooth test.
   If an input remapper exposes a Switch pad only as a virtual Xbox controller, the game sees the Xbox layout.
@@ -827,32 +829,50 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   launcher's shared keys, replaced by per-game keys in 1.0.3 (#35). The RX 9070 XT review is the same crash as issue
   #32 (bug 34): AMD remains untested.
 
-### Bug 42: Thwomp the Difference showed the Switch positions under its pictures with an Xbox pad (fixed)
+### Bug 42: minigame button icons showed the Switch positions with an Xbox pad (fixed)
 - Symptom (issue #63, player with 8BitDo pads in X-input mode, `pad_buttons=0`): in Thwomp the Difference
-  (`mg0116.nro`) the four-dot prompt under each picture kept the Switch positions. Under one picture the top dot was
-  lit; the player pressed the top Xbox button (Y), which sends Switch Y, and another picture was picked. The board
-  prompts were right in the same session.
-- Evidence: the prompt isn't a glyph of the shared `bqfont_*_extension.ffnt` sheets (bug 11). The minigame's own
-  layout (`mg0116/layout.lyt`, `mg0116_guide_pop_00.bflyt`) draws it with one texture, `mg0116_icon_right_00` (the
-  right dot lit), on the pane `x_clover`. The function at mg0116 + 0x28680 finds that pane for each picture and sets
-  its Z rotation to `table[i] * 90` degrees, from four ints at mg0116 + 0x5C664: {2, 1, 3, 0}, i.e. left, top,
-  bottom, right = Switch Y, X, B, A. A texture swap can't change a rotation, so bug 11's approach doesn't reach it.
-- Fix (`runtime/kernel.c`, `jamboree_minigame_prompts_install`): for the 1.1.0 `mg0116.nro` build ID, the function's
-  dispatch entry is wrapped. On entry it writes {1, 2, 0, 3} (3 - r: right <-> bottom, top <-> left, where Xbox
-  A/B/X/Y sit) into the table while the pad is mapped by label, and {2, 1, 3, 0} otherwise; it only writes when the
-  table holds one of those two, and ldr:ro restores it on every load. The buttons the game reads don't change. Log:
-  `mg0116: picture prompts follow the pad layout (bug 42)` at start, `mg0116: picture prompts set to the Xbox
-  positions` when applied. `SWR_NO_ICON_SWAP=1` turns it off.
-- Check (background, 2026-12-24, `minigame-bay` checkpoint, Free Play, Thwomp the Difference, two runs of the branch
-  build): with `pad_buttons=0` (Xbox layout) the four-picture questions showed top, left, right, bottom (Xbox Y, X,
-  B, A) and the three-picture ones top, left, bottom (the game uses Y, X, A there). The log said `picture prompts set
-  to the Xbox positions` when the minigame loaded. Pressing X picked the picture with the left dot, Y the one with
-  the top dot. With `pad_buttons=1` (Switch layout) the same questions showed the stock left, top, bottom, right and
-  left, top, right, the table was left alone (no "set to" line), and Y picked the picture with the left dot. So
-  ui2d's positive rotation is counterclockwise, as assumed. Not covered: changing layout during the minigame (a real
-  Xbox and Switch pad, owner check M22). `pad_buttons` is read at start only; background mode ignores real pads.
-- Same pattern elsewhere (not fixed yet): the layouts of mg0121, mg0903, mg0905 and mg0913 also use `icon_right` or
-  `x_clover`; see next steps.
+  (`mg0116.nro`) the four-dot prompt under each picture kept the Switch positions. The top dot was lit, the player
+  pressed the top Xbox button (Y), which sends Switch Y, and another picture was picked.
+- Cause: these icons aren't glyphs of the shared `bqfont_*_extension.ffnt` sheets (bug 11). They're layout panes: one
+  texture with the right dot lit, or an empty clover with a dot pane at its right, turned by the pane's rotation
+  (0 right, 90 top, 180 left, 270 bottom). All UI layouts of the dump were searched by texture content, by shape. Users:
+
+  | Where | Icon | How it's turned |
+  | --- | --- | --- |
+  | Thwomp the Difference (mg0116) | `x_clover` | by code, from a table |
+  | Hot Cross Blocks (mg0121) | `x_guide_00` | by code, constants |
+  | Luigi Rescue Operation (mg0905) | `pict_icon_0N` under `x_baloon_*` | fixed, right (A) |
+  | Jr.'s Jauntlet (mg0903) | `x_clover` and a dot pane | fixed, right (A) |
+  | Wario's Buzzer Beater (mg0913), Bullet Bill round | `x_clover` and a dot pane | by code, from a table |
+  | mg1703 | `clover_00` and a dot pane | fixed, right (A) |
+  | Shared popup `sys_icon_btn_00` (`bq::ComUiPopGuide::SetIcon`): Peach's Day Off (mg0909), Wario's Buzzer Beater, Rocky Rope Race (mg0504), mg1408, menu00, mf01, and the board's `bd00_guide_pop_00` | `x_icon_btn_top/under/right/left` | four panes, one shown |
+  | Balloon destination (`mn01_guide_clover_00`, bug 22) | `icon_btn_right` | fixed, right (A) |
+  | Board clap prompt (`bd00_guide_clap_00`), `sys_inserticon_00`, item window (`ca00_win_Item_window_03`) | clover and dot; `btn_icon_00` | fixed, right (A); top (X) |
+
+- Related defect found on the way: bug 22 rotated the balloon's texture on upload, found by its content hash. The
+  shared popup and mg0905 use byte-identical copies of that texture, so since bug 22 every popup was turned a quarter
+  too: A and Y came out right, B and X pointed at each other's button.
+- Fix (`runtime/kernel.c`, `jamboree_button_icon`): `nn::ui2d::Pane::Calculate` (main + 0x13FE290) and its override for
+  pictures (main + 0x1405120) are wrapped for the 1.1.0 main build ID. For the panes above, matched by name together
+  with size, parent or dot child so that nothing else in any layout matches, the matrix is worked out with the rotation
+  -90 - r (right <-> bottom, top <-> left) while the pad is mapped by label. The game's own value is put back, and the
+  icons are recalculated every frame, so a change of controller shows at once. This replaced a first fix that only
+  patched mg0116's table, and bug 22's texture rotation. `SWR_NO_ICON_SWAP=1` turns it off. Log: `prompts: button
+  icons in the layouts follow the pad layout`, then `prompts: button icon <pane> turned to the Xbox position`.
+- Lost and Pound (mg0303) has no lit dot to move: the four floor pads are laid out like the face buttons and stand for
+  them, so Xbox Y (top) hid the player on the left pad. The choice is now read by position there: the A/B and X/Y bits
+  of `InputModule::GetTrigger` (main + 0x192220) are swapped for the one call in `ComPlayerInput::UpdateInput`. With
+  Xbox and Switch pads mixed, it uses the layout of the pad pressed last, like the icons (bug 37).
+- Check (background, 2026-12-24, `minigame-bay` checkpoint, layout switched in the running game): balloon map, Thwomp the
+  Difference, Hot Cross Blocks and Peach's Day Off showed the Xbox positions, the stock Switch ones after the switch,
+  and back. Wario's Buzzer Beater (popup and Bullet Bill rounds), Luigi Rescue Operation, Jr.'s Jauntlet and Rocky
+  Rope Race were right with the Xbox layout. Presses matched the dots in Thwomp and Hot Cross Blocks. Lost and Pound:
+  Xbox Y hid on the top pad and A on the bottom one; Switch Y on the left one. 59 FPS average over the session; a board
+  replay (`raceway-turn-02`) loaded and ran normally.
+- Not seen in play: mg1703, mg1408, the clap prompt, the item window, menu00 and mf01 (same panes, same rule); real
+  controllers (owner check M22).
+- Left as it is: Two-Axis Taxi steers up/down with X/B and left/right with Y/A. Its prompts name the right buttons, but
+  on an Xbox pad those aren't in the direction they steer.
 
 ## 3. Features added
 
@@ -1008,7 +1028,7 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
 | `SWR_TRACE_TEX=1` | F5 traces also save a thumbnail of every sampled RT at each draw (`dNNNN_texK.ppm`) |
 | `SWR_PROBE_FS=<fs>[,<rt addr>]` | after each draw with that fragment shader, log the average colour of its target (and of the given RT) |
 | `SWR_WATCH_RT=<w>x<h>` | log what happens to RTs of that size: created, parked, revived, cleared (with the clear's registers), dropped, freed; `SWR_WATCH_RT_TRACE=1` traces the frame after a second clear in one frame |
-| `SWR_NO_ICON_SWAP=1` | disable position transforms for the button icon sheets and balloon confirm mask (bugs 11 and 22) and the Thwomp the Difference picture prompts (bug 42) |
+| `SWR_NO_ICON_SWAP=1` | disable position transforms for the button icon sheets (bug 11) and the button icons drawn as layout panes, and the by-position choice in Lost and Pound (bug 42) |
 | `SWR_BACKGROUND=1` | background test mode: the window sits past the right edge of all monitors, is never activated, has no taskbar or Alt+Tab entry; sound is silenced (still sent to the device so audio timing is unchanged); the real pad, mouse and keyboard are ignored, only posted keys count. F7 captures and logs work as usual. `run.ps1` sets it unless `-Foreground` |
 | `SWR_SPEED=1`, `SWR_SPEED=2` or `SWR_SPEED=4` | startup fast-forward target on OpenGL, for scripted tests. Invalid values use 1x |
 | `SWR_GL_UPLOAD_MS=N` | log queued `glCompressedTexSubImage2D` driver calls taking at least N ms in `Recomp.log`. Off by default. Use with `SWR_SLOW_FRAME_MS` for board-entry stalls |
@@ -1104,6 +1124,7 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
+| 2026-12-24 | Button icons in all minigames (background, bug 42) | After the Thwomp fix, every UI layout was searched for the same four-dot icon: Hot Cross Blocks, Luigi Rescue Operation, Jr.'s Jauntlet, Wario's Buzzer Beater, Peach's Day Off, Rocky Rope Race, mg1703, mg1408 and three board prompts use it. One hook now turns them all, live. Bug 22's texture rotation had left B and X wrong in the shared popup; it's gone. Lost and Pound's pads are picked by position. | fixed; real pads are M22 |
 | 2026-12-24 | Thwomp the Difference (issue #63, background) | Player report: with an Xbox pad and `pad_buttons=0` the dots under the pictures kept the Switch positions. Found the minigame turns one icon per picture from a table in `mg0116.nro`; the runtime now sets that table for the active layout (bug 42). Background replays from `minigame-bay` with `pad_buttons=0` and `=1`: the dots show the Xbox positions (top, left, right, bottom) and the stock Switch ones respectively, and X / Y picked the picture with the matching dot. | fixed; physical pad switch is M22 |
 | 2026-12-07 | Widescreen with 1.0.6 merged (owner, then background) | Branch build rebuilt after main 1.0.6 (local multiplayer) was merged in: the runtime only changed, so the code DLL was kept. Background boot to a board intro, no errors. Owner playtest of that build: everything working, widescreen and several controllers (M21). | works (M21) |
 | 2026-12-06 | Widescreen (background, owner) | Owner: after switching back to 16:9 the board looked squeezed (Mario thin); fixed as bug 39. Owner asked for the HUD to keep its shape before shipping; fixed as bug 40. Background: 16:9 to 21:9 to 32:9 and back on Mega Wiggler's Tree Party, 3D and HUD at the right shape 2 s after each switch, no crash. At 32:9 some scenes (the minigame preview) show black past the level's edge, as on the emulator mod. | fixed; edges at 32:9 open |
@@ -1205,7 +1226,7 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
 | M18 | Start screen and Recomp Launcher | Run `OpenJamboree.exe` in the project folder: does Play start the game with your saves? Try Settings (change a value, check it in game), Tools (back up saves, shortcut) and Game files (Build again shows progress), with the mouse, keys and a controller. F11 toggles fullscreen. Then add the release to the Recomp Launcher from a folder (Developer tools): does Easy Setup ask for the game and keys, build, and play? | pending |
 | M20 | Several controllers (bug 36) | Pair two to four controllers and start the game. Is each one its own player (check the log's `input: gamepad ... player N` lines), in the order they connected? Start a party with as many players: does each controller move its own character and play its own minigame side? Unplug and replug player 2's controller: does it come back as player 2? With `multi_controller=0`, do all controllers play as player 1 again? With a Switch and an Xbox controller: on each player's turn, after their first press, do the four-dot prompts show their own controller's positions (bug 37)? | confirmed 2026-12-07: separate controllers work as separate players (owner); the mixed-layout prompts weren't reported on separately |
 | M21 | Widescreen (F1, Graphics) | Set Aspect ratio to 21:9 with a 21:9 window or fullscreen on an ultrawide screen (or 32:9). Do the board, characters and HUD look right, and does switching back to 16:9 (console) look normal straight away? Play a minigame or two at the wide shape: anything cut off, stretched or empty at the sides? | confirmed 2026-12-07: the owner played the widescreen branch build (with 1.0.6 local multiplayer merged in) and everything worked |
-| M22 | Thwomp the Difference with an Xbox pad (bug 42, issue #63) | With `pad_buttons=0` and an Xbox controller, play Thwomp the Difference (Minigame Bay, Free Play). Under each picture, does the lit dot sit on the Xbox button that picks it (press that button: is that picture chosen)? Then press something on a Switch Pro Controller and wait for the next question: are the Switch positions back? | pending (both layouts passed in background replays 2026-12-24) |
+| M22 | Minigame button icons with an Xbox pad (bug 42, issue #63) | With `pad_buttons=0` and an Xbox controller, play Thwomp the Difference, Hot Cross Blocks, Peach's Day Off and Wario's Buzzer Beater (Minigame Bay, Free Play). Does each lit dot sit on the Xbox button that picks that answer? In Lost and Pound, does the top button pick the top pad? Then press something on a Switch Pro Controller: do the dots move to the Switch positions? | pending (both layouts passed in background replays 2026-12-24) |
 | M12 | Xbox and Switch board and balloon buttons | Switch between physical Xbox and Switch Pro pads while each menu is open. Check A for Dice Block or the balloon destination, X for Look Around, and Y for Board. | pending |
 
 ## 8. Next steps
@@ -1250,8 +1271,8 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
     while the player keeps playing (mkw-recomp's `prepare.py --next`).
 13. Identify the work limiting fast-forward in heavy scenes and measure same-landmark progression on a CPU board
     turn and in an active minigame (F8 cycles 1x, 2x, 4x; `SWR_SPEED` in section 4 starts at a speed).
-16. Bug 42 with real pads switching mid-minigame (M22). Then look at the other minigames whose layouts turn one icon (`icon_right` /
-    `x_clover`): mg0121, mg0903, mg0905, mg0913. Each needs its own table or rotation found, as in bug 42.
+16. Bug 42 with real pads (M22), and a look at the users not seen in play yet: mg1703, mg1408, the board's clap prompt
+    and the item window. Decide whether Two-Axis Taxi should steer by position on an Xbox pad.
 
 ## 9. Board coverage
 

@@ -1,7 +1,9 @@
 OpenJamboree (unreleased) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
 
-- Thwomp the Difference: with an Xbox controller, the dots under the pictures now point at the Xbox button that
-  picks each picture, instead of the Switch position (issue #63).
+- Xbox controllers: the four-dot button icons inside minigames now point at the right Xbox button and follow a change
+  of controller straight away: Thwomp the Difference (issue #63), Hot Cross Blocks, Peach's Day Off, Wario's Buzzer
+  Beater, Luigi Rescue Operation, Jr.'s Jauntlet, Rocky Rope Race, and the popups that use the same icons elsewhere.
+- Lost and Pound: with an Xbox controller, each button now picks the pad in its own position (top button, top pad).
 
 OpenJamboree 1.0.7 (2026-12-07) - Super Mario Party Jamboree 1.1.0 on SwitchRecomp 0.4.1
 
