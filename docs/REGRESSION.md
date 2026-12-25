@@ -174,6 +174,11 @@ turn menu, move a stick on each controller to switch between them. Nintendo A is
 Verify that the prompt changes with the input. Disconnect the active pad and confirm the other pad
 works. With `pad_buttons=1`, the right dot should be filled and Xbox B should confirm.
 
+In Minigame Bay, Free Play, open Thwomp the Difference, Hot Cross Blocks and Wario's Buzzer Beater (bug 42). With
+the Xbox layout, Y, X, B and A are the top, left, right and bottom dots, and pressing one picks the answer above
+that dot. In Lost and Pound the top button picks the top pad. In Two-Axis Taxi the top/bottom
+buttons steer up/down (front seat) and the left/right ones left/right (back seat), as the controls list shows. The log lists each icon it turned (`prompts:`).
+
 With the Xbox layout on the board turn menu, check the bottom dot on Dice Block, the left dot on Look Around, and the top dot
 on Board. Test X and B before rolling. X opens Look Around, B returns from Look Around, and pressing B
 from the turn menu leaves it open. Y opens Board. Return to the turn menu, highlight Dice Block, and press

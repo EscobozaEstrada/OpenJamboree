@@ -5,12 +5,12 @@ The runtime source in `runtime/` is patched here; every change is in git (`git l
 
 ## 1. Status
 
-Last updated 2026-12-21. Keep this table current with every change (see `AGENTS.md`).
+Last updated 2026-12-25. Keep this table current with every change (see `AGENTS.md`).
 
 | Area | State |
 | --- | --- |
 | Boot, loading screen | works |
-| Linux boot | **fixed** (bug 41): the 64 KB audio clock thread's stack was below what Linux glibc allows, so the audio renderer never started and the game hung at frames=0. It now boots into the intro movie (972 frames in 30 s, movie decoded, audio playing) |
+| Linux boot | **fixed** (bug 41): the 64 KB stack of the audio clock thread was too small for Linux glibc, so the audio renderer never started and the game hung at frames=0. It now boots and draws. The intro movie is black unless a Linux OpenH264 library is added (`runtime/oh264/lin/`, not in the repo yet) |
 | White screen freeze after the loading screen | **fixed** (bug 1) |
 | Intro movie (bq_op.mp4, H.264 via NVDEC → OpenH264) | 60 FPS source, ~3 min 16 s, unskippable on first boot (same as console). See bug 24 for measured playback. |
 | Title screen ("Press L+R") | renders, music plays (SM_BGM_TITLE) |
@@ -40,7 +40,7 @@ Last updated 2026-12-21. Keep this table current with every change (see `AGENTS.
 | Results star graph | **fixed** (bug 17) |
 | Minigame Bay sea | **fixed** (bug 18): no more black stripes |
 | Input | Windows reads Xbox and Switch Pro Controllers through SDL3, with XInput fallback. Local multiplayer is done: each controller is its own player (bug 36, owner-confirmed with real controllers, M20): the first is player 1 (with the keyboard), the next player 2, up to 8; `multi_controller=0` makes every controller player 1 again. A confirms Dice Block, X opens Look Around, and Y opens Board. `pad_buttons=1` forces Switch positions. F9 switches to one Joy-Con mode |
-| Button prompts | Windows OpenGL follows the active controller for the shared face-button glyphs and balloon destination icons (bugs 11 and 22) |
+| Button prompts | Windows OpenGL follows the active controller for the shared face-button glyphs and balloon destination icons (bugs 11 and 22), and for the button icons drawn as layout panes in minigames, popups and on the board; Lost and Pound and Two-Axis Taxi read the buttons by position (bug 42) |
 | Minigame select background | worked around (bug 12): the board shows behind the list instead of black; the real cause is open |
 | Esc | no longer quits on a tap: hold it 1.5 s (the title bar says so) |
 | Audio | audren mixer runs (DSP-ADPCM voices, BFSTM streams); a stalled output device no longer freezes the game (bug 20). Not checked by ear |
@@ -397,6 +397,8 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   upload so the bottom dot is filled in both states for Xbox. The Nintendo layout uses the stock texture
   positions. Keeping the guest shortcuts and glyph codes consistent lets the prompt positions update
   during a turn when switching controllers. `pad_buttons=1` forces Switch positions.
+- Since bug 42 the balloon icon is turned as a layout pane like the other button icons; the texture rotation on upload
+  described above is gone.
 - The Windows backend uses SDL3 gamepad types and recent button or deliberate stick activity to select
   the active pad. A board replay and native SDL3 startup are separate from a physical USB/Bluetooth test.
   If an input remapper exposes a Switch pad only as a virtual Xbox controller, the game sees the Xbox layout.
@@ -828,6 +830,59 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   launcher's shared keys, replaced by per-game keys in 1.0.3 (#35). The RX 9070 XT review is the same crash as issue
   #32 (bug 34): AMD remains untested.
 
+### Bug 42: minigame button icons showed the Switch positions with an Xbox pad (fixed)
+- Symptom (issue #63, player with 8BitDo pads in X-input mode, `pad_buttons=0`): in Thwomp the Difference
+  (`mg0116.nro`) the four-dot prompt under each picture kept the Switch positions. The top dot was lit, the player
+  pressed the top Xbox button (Y), which sends Switch Y, and another picture was picked.
+- Cause: these icons aren't glyphs of the shared `bqfont_*_extension.ffnt` sheets (bug 11). They're layout panes: one
+  texture with the right dot lit, or an empty clover with a dot pane at its right, turned by the pane's rotation
+  (0 right, 90 top, 180 left, 270 bottom). All UI layouts of the dump were searched by texture content, by shape. Users:
+
+  | Where | Icon | How it's turned |
+  | --- | --- | --- |
+  | Thwomp the Difference (mg0116) | `x_clover` | by code, from a table |
+  | Hot Cross Blocks (mg0121) | `x_guide_00` | by code, constants |
+  | Luigi Rescue Operation (mg0905) | `pict_icon_0N` under `x_baloon_*` | fixed, right (A) |
+  | Jr.'s Jauntlet (mg0903) | `x_clover` and a dot pane | fixed, right (A) |
+  | Wario's Buzzer Beater (mg0913), Bullet Bill round | `x_clover` and a dot pane | by code, from a table |
+  | mg1703 | `clover_00` and a dot pane | fixed, right (A) |
+  | Shared popup `sys_icon_btn_00` (`bq::ComUiPopGuide::SetIcon`): Peach's Day Off (mg0909), Wario's Buzzer Beater, Rocky Rope Race (mg0504), mg1408, menu00, mf01, and the board's `bd00_guide_pop_00` | `x_icon_btn_top/under/right/left` | four panes, one shown |
+  | Balloon destination (`mn01_guide_clover_00`, bug 22) | `icon_btn_right` | fixed, right (A) |
+  | Board clap prompt (`bd00_guide_clap_00`), `sys_inserticon_00`, item window (`ca00_win_Item_window_03`) | clover and dot; `btn_icon_00` | fixed, right (A); top (X) |
+
+- Related defect found on the way: bug 22 rotated the balloon's texture on upload, found by its content hash. The
+  shared popup and mg0905 use byte-identical copies of that texture, so since bug 22 every popup was turned a quarter
+  too: A and Y came out right, B and X pointed at each other's button.
+- Fix (`runtime/kernel.c`, `jamboree_button_icon`): `nn::ui2d::Pane::Calculate` (main + 0x13FE290) and its override for
+  pictures (main + 0x1405120) are wrapped for the 1.1.0 main build ID. For the panes above, matched by name together
+  with size, parent or dot child so that nothing else in any layout matches, the matrix is worked out with the rotation
+  -90 - r (right <-> bottom, top <-> left) while the pad is mapped by label. The game's own value is put back, and the
+  icons are recalculated every frame, so a change of controller shows at once. This replaced a first fix that only
+  patched mg0116's table, and bug 22's texture rotation. `SWR_NO_ICON_SWAP=1` turns it off. Log: `prompts: button
+  icons in the layouts follow the pad layout`, then `prompts: button icon <pane> turned to the Xbox position`.
+- Lost and Pound (mg0303) has no lit dot to move: the four floor pads are laid out like the face buttons and stand for
+  them, so Xbox Y (top) hid the player on the left pad. The choice is now read by position there: the A/B and X/Y bits
+  of `InputModule::GetTrigger` (main + 0x192220) are swapped for the one call in `ComPlayerInput::UpdateInput`. With
+  Xbox and Switch pads mixed, it uses the layout of the pad pressed last, like the icons (bug 37).
+- Check (background, 2026-12-24, `minigame-bay` checkpoint, layout switched in the running game): balloon map, Thwomp the
+  Difference, Hot Cross Blocks and Peach's Day Off showed the Xbox positions, the stock Switch ones after the switch,
+  and back. Wario's Buzzer Beater (popup and Bullet Bill rounds), Luigi Rescue Operation, Jr.'s Jauntlet and Rocky
+  Rope Race were right with the Xbox layout. Presses matched the dots in Thwomp and Hot Cross Blocks. Lost and Pound:
+  Xbox Y hid on the top pad and A on the bottom one; Switch Y on the left one. 59 FPS average over the session; a board
+  replay (`raceway-turn-02`) loaded and ran normally.
+- Not seen in play: mg1703, mg1408, the clap prompt, the item window, menu00 and mf01 (same panes, same rule); real
+  controllers (owner check M22).
+- Two-Axis Taxi (mg0502) steers up/down with X/B and left/right with Y/A, which on an Xbox pad aren't in those
+  directions. Owner's decision (2026-12-24): steer by position there too, and change the prompts with it. The A/B and X/Y
+  bits are swapped in what `ComActorPad::GetTrigger` / `GetHold` (main + 0x1E74C / 0x1E54C) return to the four calls in
+  `Team::CheckInput`; pads driven by a computer player (byte 41 set) are left alone. The controls list is text with font
+  glyphs, so its two lines (`inst_mg0502_ctrl00` / `10`) get the glyphs of the buttons that now steer, where the text
+  component copies its message (main + 0x2495FC). A change of controller has the lines looked up again. Log: `prompts:
+  Two-Axis Taxi controls for the Xbox layout`.
+- Check of Two-Axis Taxi (background, 2026-12-24): Xbox layout, front seat Y up and A down (X and B do nothing), back seat
+  X left and B right; Switch layout X, B, Y, A as stock. The controls list matched and switched while on screen. The
+  computer's cars drove normally. The front seat was also driven in the real match, not to the finish.
+
 ### Bug 41: the game hung at the loading screen on Linux (frames=0) (fixed)
 
 - Evidence (2026-12-21, Linux, i7-7700HQ): `Jamboree.log` ended at "warning: 6 s without a new image (frames=0, GPU
@@ -847,7 +902,11 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
   compile it against Linux glibc.
 - Checks: 30 s background run on the same machine after the fix: frames=972, "video: 840 NVDEC jobs so far, 839
   pictures decoded", ADPCM voices playing, 35.7 FPS, 0 warnings/FATAL/svcBreak. The 45 s run that found the cause
-  (same fix, clean tree): 0 warnings, 59 FPS at boot, 1079 pictures decoded.
+  (same fix, clean tree): 0 warnings, 59 FPS at boot, 1079 pictures decoded. Those runs had a Linux OpenH264 library
+  that isn't in the repo; without one the log says "this build has no H.264 decoder" and the movie is black.
+- Review check (2026-12-25, Ubuntu 24.04 container, software OpenGL, same game code, 150 s each): `main` stayed at
+  frames=0, the fix reached frames=1105. The runtime's own thread-local data is 131 KB (0x20148), so a 64 KB stack
+  fails whatever the graphics driver; a small test program reproduced the failed `pthread_create`.
 
 ## 3. Features added
 
@@ -1003,7 +1062,7 @@ Keyboard (runtime defaults): arrows = D-pad, WASD = left stick, X/Space = A, Z =
 | `SWR_TRACE_TEX=1` | F5 traces also save a thumbnail of every sampled RT at each draw (`dNNNN_texK.ppm`) |
 | `SWR_PROBE_FS=<fs>[,<rt addr>]` | after each draw with that fragment shader, log the average colour of its target (and of the given RT) |
 | `SWR_WATCH_RT=<w>x<h>` | log what happens to RTs of that size: created, parked, revived, cleared (with the clear's registers), dropped, freed; `SWR_WATCH_RT_TRACE=1` traces the frame after a second clear in one frame |
-| `SWR_NO_ICON_SWAP=1` | disable position transforms for the button icon sheets and balloon confirm mask (bugs 11 and 22) |
+| `SWR_NO_ICON_SWAP=1` | disable position transforms for the button icon sheets (bug 11) and the button icons drawn as layout panes, and the by-position input in Lost and Pound and Two-Axis Taxi (bug 42) |
 | `SWR_BACKGROUND=1` | background test mode: the window sits past the right edge of all monitors, is never activated, has no taskbar or Alt+Tab entry; sound is silenced (still sent to the device so audio timing is unchanged); the real pad, mouse and keyboard are ignored, only posted keys count. F7 captures and logs work as usual. `run.ps1` sets it unless `-Foreground` |
 | `SWR_SPEED=1`, `SWR_SPEED=2` or `SWR_SPEED=4` | startup fast-forward target on OpenGL, for scripted tests. Invalid values use 1x |
 | `SWR_GL_UPLOAD_MS=N` | log queued `glCompressedTexSubImage2D` driver calls taking at least N ms in `Recomp.log`. Off by default. Use with `SWR_SLOW_FRAME_MS` for board-entry stalls |
@@ -1099,7 +1158,11 @@ Everything seen in manual and scripted play goes here first, fixed or not, so no
 
 | Date | Where | What | State |
 | --- | --- | --- | --- |
-| 2026-12-21 | Linux boot (background, bug 41) | First Linux runs on the owner's machine (i7-7700HQ): the game hung at the loading screen with frames=0 (bug 41: the 64 KB audio clock thread failed `pthread_create` on glibc). After the fix, a 30 s background run reached frames=972 with 839 NVDEC pictures decoded, ADPCM voices playing and 35.7 FPS, no warnings; the cause-finding 45 s run on the same fix had 0 warnings and 1079 pictures decoded. | fixed (bug 41) |
+| 2026-12-25 | Linux boot, review of PR #65 (container, bug 41) | The game was built for Linux in an Ubuntu 24.04 container and run with software OpenGL for 150 s: `main` stayed at frames=0, the PR reached frames=1105 at about 7 FPS. The intro movie is black, as the repo has no Linux OpenH264 library. | fixed; movie picture open |
+| 2026-12-24 | Two-Axis Taxi with the Xbox layout (background, bug 42) | It steered with X/B and Y/A, which don't sit in those directions on an Xbox pad. It now steers by button position in both seats and the controls list shows those buttons; the Switch layout is stock. | fixed; real pads are M22 |
+| 2026-12-24 | Button icons in all minigames (background, bug 42) | After the Thwomp fix, every UI layout was searched for the same four-dot icon: Hot Cross Blocks, Luigi Rescue Operation, Jr.'s Jauntlet, Wario's Buzzer Beater, Peach's Day Off, Rocky Rope Race, mg1703, mg1408 and three board prompts use it. One hook now turns them all, live. Bug 22's texture rotation had left B and X wrong in the shared popup; it's gone. Lost and Pound's pads are picked by position. | fixed; real pads are M22 |
+| 2026-12-24 | Thwomp the Difference (issue #63, background) | Player report: with an Xbox pad and `pad_buttons=0` the dots under the pictures kept the Switch positions. Found the minigame turns one icon per picture from a table in `mg0116.nro`; the runtime now sets that table for the active layout (bug 42). Background replays from `minigame-bay` with `pad_buttons=0` and `=1`: the dots show the Xbox positions (top, left, right, bottom) and the stock Switch ones respectively, and X / Y picked the picture with the matching dot. | fixed; physical pad switch is M22 |
+| 2026-12-21 | Linux boot (background, bug 41) | First Linux runs on the contributor's machine (PR #65, i7-7700HQ): the game hung at the loading screen with frames=0 (bug 41: the 64 KB audio clock thread failed `pthread_create` on glibc). After the fix, a 30 s background run reached frames=972 with 839 NVDEC pictures decoded, ADPCM voices playing and 35.7 FPS, no warnings; the cause-finding 45 s run on the same fix had 0 warnings and 1079 pictures decoded. | fixed (bug 41) |
 | 2026-12-07 | Widescreen with 1.0.6 merged (owner, then background) | Branch build rebuilt after main 1.0.6 (local multiplayer) was merged in: the runtime only changed, so the code DLL was kept. Background boot to a board intro, no errors. Owner playtest of that build: everything working, widescreen and several controllers (M21). | works (M21) |
 | 2026-12-06 | Widescreen (background, owner) | Owner: after switching back to 16:9 the board looked squeezed (Mario thin); fixed as bug 39. Owner asked for the HUD to keep its shape before shipping; fixed as bug 40. Background: 16:9 to 21:9 to 32:9 and back on Mega Wiggler's Tree Party, 3D and HUD at the right shape 2 s after each switch, no crash. At 32:9 some scenes (the minigame preview) show black past the level's edge, as on the emulator mod. | fixed; edges at 32:9 open |
 | 2026-12-03 | Release 1.0.3 (background) | Built from a fresh clone of `main` at a300468 (38.1 MB, 752 files, no game files, keys, logs or personal paths). Unzipped into an empty folder, `OpenJamboree.exe prepare` built the game from the owner's `.nsp` in 16 minutes, wrote `recompdata/setup.log`, and the marker says release `1.0.3`, game 1.1.0. The game booted into the intro movie in background mode, with the new log header (`build: OpenJamboree 1.0.3, game 1.1.0 (code 3d58c3215ca0e8e8)`) and no driver messages. GitHub's `digest` for the uploaded zip matched its local SHA-256 (4778272225b8...), and `OpenJamboree update` from that install reported "You have the latest version (1.0.3)". | works |
@@ -1200,6 +1263,7 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
 | M18 | Start screen and Recomp Launcher | Run `OpenJamboree.exe` in the project folder: does Play start the game with your saves? Try Settings (change a value, check it in game), Tools (back up saves, shortcut) and Game files (Build again shows progress), with the mouse, keys and a controller. F11 toggles fullscreen. Then add the release to the Recomp Launcher from a folder (Developer tools): does Easy Setup ask for the game and keys, build, and play? | pending |
 | M20 | Several controllers (bug 36) | Pair two to four controllers and start the game. Is each one its own player (check the log's `input: gamepad ... player N` lines), in the order they connected? Start a party with as many players: does each controller move its own character and play its own minigame side? Unplug and replug player 2's controller: does it come back as player 2? With `multi_controller=0`, do all controllers play as player 1 again? With a Switch and an Xbox controller: on each player's turn, after their first press, do the four-dot prompts show their own controller's positions (bug 37)? | confirmed 2026-12-07: separate controllers work as separate players (owner); the mixed-layout prompts weren't reported on separately |
 | M21 | Widescreen (F1, Graphics) | Set Aspect ratio to 21:9 with a 21:9 window or fullscreen on an ultrawide screen (or 32:9). Do the board, characters and HUD look right, and does switching back to 16:9 (console) look normal straight away? Play a minigame or two at the wide shape: anything cut off, stretched or empty at the sides? | confirmed 2026-12-07: the owner played the widescreen branch build (with 1.0.6 local multiplayer merged in) and everything worked |
+| M22 | Minigame button icons with an Xbox pad (bug 42, issue #63) | With `pad_buttons=0` and an Xbox controller, play Thwomp the Difference, Hot Cross Blocks, Peach's Day Off and Wario's Buzzer Beater (Minigame Bay, Free Play). Does each lit dot sit on the Xbox button that picks that answer? In Lost and Pound, does the top button pick the top pad? In Two-Axis Taxi, do you steer in the direction of the button, as the controls list shows? Then press something on a Switch Pro Controller: do the dots move to the Switch positions? | pending (both layouts passed in background replays 2026-12-24) |
 | M12 | Xbox and Switch board and balloon buttons | Switch between physical Xbox and Switch Pro pads while each menu is open. Check A for Dice Block or the balloon destination, X for Look Around, and Y for Board. | pending |
 
 ## 8. Next steps
@@ -1218,6 +1282,7 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
    Local multiplayer (bug 36) is done on Windows; left out: motion (at rest) and single Joy-Con mode for players 2-8,
    and more than one player on Linux (X11).
    Run the F1 settings menu on Linux (X11) once, since it has only been compile-checked there.
+   Add a Linux OpenH264 library, with its source and build steps, so the movies have a picture there (bug 41).
 5. Full 10-turn parties through the results screen, and board-specific events on all seven boards.
 6. Bug 12's real cause (why the console keeps the snapshot copy), then drop the workaround.
 7. Board: a waiting player (Mario, on a space further down the path) looked see-through. Check whether that's the
@@ -1244,6 +1309,8 @@ Review images are in `_work/save-library/review-2026-11-26` (local only, not com
     while the player keeps playing (mkw-recomp's `prepare.py --next`).
 13. Identify the work limiting fast-forward in heavy scenes and measure same-landmark progression on a CPU board
     turn and in an active minigame (F8 cycles 1x, 2x, 4x; `SWR_SPEED` in section 4 starts at a speed).
+16. Bug 42 with real pads (M22), and a look at the users not seen in play yet: mg1703, mg1408, the board's clap prompt
+    and the item window.
 
 ## 9. Board coverage
 
