@@ -764,8 +764,10 @@ static int pane_is_button_icon(u64 pane){
   return 0;
 }
 
+static void jamboree_taxi_text_refresh(void);
 static void jamboree_button_icon(CPU* c, u64 entry, GuestFn calculate){
   u64 pane=c->x[0];
+  jamboree_taxi_text_refresh();
   if(!pane_is_button_icon(pane)){ calculate(c,entry); return; }
   u8* flags=GP(pane+88);
   *flags|=16;   /* the layout may have changed since the last frame */
@@ -788,22 +790,75 @@ static void jamboree_picture_hook(CPU* c, u64 entry){ jamboree_button_icon(c,ent
    is read by position instead. Bits 0-3 of the trigger mask are A, B, X, Y; an Xbox
    pad's right, bottom, left and top send B, A, X, Y and mean the right (A), bottom
    (B), left (Y) and top (X) pads. Only ComPlayerInput::UpdateInput's call is changed. */
+static u64 buttons_by_position(u64 t){ return (t&~15ull)|(t&5)<<1|(t>>1&5); }   /* A <-> B, X <-> Y */
 static GuestFn jamboree_get_trigger;
 static u64 jamboree_mg0303_input;
 static void jamboree_trigger_hook(CPU* c, u64 entry){
   u64 lr=c->x[30];
   jamboree_get_trigger(c,entry);
   if(lr!=jamboree_mg0303_input || c->pc!=lr || !hid_xbox_layout()) return;
-  u64 t=c->x[0];
-  c->x[0]=(t&~15ull)|(t&5)<<1|(t>>1&5);
+  c->x[0]=buttons_by_position(c->x[0]);
+}
+
+/* Two-Axis Taxi (mg0502): the front player drives up/down with X/B, the back one
+   left/right with Y/A, so the buttons are directions and are read by position too.
+   Team::CheckInput asks each player's ComActorPad for the pressed and held buttons;
+   a pad whose byte 41 is set gets them from the computer player and stays as it is.
+   The controls list names the buttons with glyphs (U+E000 A, E001 Y, E002 X, E003 B),
+   which bug 11 draws at the label's Xbox position. Its two lines get the glyph of the
+   button that now steers: xor 3 swaps A with B and X with Y. They're changed where a
+   text component copies its message (GuiLayoutText's virtual lookup: x0 component, x1
+   label, x2 u16 vector); the message itself isn't touched. Component: vtable +0,
+   text out of date +36. */
+static GuestFn jamboree_pad_trigger, jamboree_pad_hold, jamboree_load_message;
+static u64 jamboree_mg0502_base, jamboree_load_message_pc;
+static struct { u64 text; int xbox; } jamboree_taxi_text[4];
+static void jamboree_taxi_pad(CPU* c, u64 entry, GuestFn get){
+  u64 lr=c->x[30], pad=c->x[0], at=lr-jamboree_mg0502_base;
+  int taxi= at==0x42414 || at==0x42450 || at==0x4248C || at==0x424C8;
+  int player= taxi && !*(u8*)GP(pad+41);
+  get(c,entry);
+  if(player && c->pc==lr && hid_xbox_layout()) c->x[0]=buttons_by_position(c->x[0]);
+}
+static void jamboree_pad_trigger_hook(CPU* c, u64 entry){ jamboree_taxi_pad(c,entry,jamboree_pad_trigger); }
+static void jamboree_pad_hold_hook(CPU* c, u64 entry){ jamboree_taxi_pad(c,entry,jamboree_pad_hold); }
+
+static int jamboree_taxi_label(const char* s){ return !strcmp(s,"inst_mg0502_ctrl00") || !strcmp(s,"inst_mg0502_ctrl10"); }
+static void jamboree_load_message_hook(CPU* c, u64 entry){
+  u64 lr=c->x[30], text=c->x[0], out=c->x[2];
+  int taxi=jamboree_taxi_label((const char*)GP(c->x[1]));
+  jamboree_load_message(c,entry);
+  if(!taxi || c->pc!=lr) return;
+  int xbox=hid_xbox_layout(), k=0;
+  if(xbox) for(u64 a=gr64(out), end=gr64(out+8);a<end;a+=2){ u16* g=(u16*)GP(a); if((*g&~3)==0xE000) *g^=3; }
+  while(k<3 && jamboree_taxi_text[k].text && jamboree_taxi_text[k].text!=text) k++;
+  jamboree_taxi_text[k].text=text; jamboree_taxi_text[k].xbox=xbox;
+  static int said=-1;
+  if(said!=xbox) LOG("prompts: Two-Axis Taxi controls for the %s layout\n",xbox?"Xbox":"Switch");
+  said=xbox;
+}
+/* the pad layout changed: have the lines still on screen looked up again */
+static void jamboree_taxi_text_refresh(void){
+  int xbox=hid_xbox_layout();
+  for(int k=0;k<4;k++){
+    u64 t=jamboree_taxi_text[k].text;
+    if(!t || jamboree_taxi_text[k].xbox==xbox) continue;
+    jamboree_taxi_text[k].xbox=xbox;
+    /* only if it's still that component with one of the two labels (a short string inside it, +40) */
+    u64 vt= guest_ok(t,64)? gr64(t) : 0;
+    if(vt && guest_ok(vt,32) && gr64(vt+24)==jamboree_load_message_pc && *(u8*)GP(t+40)==18*2 && jamboree_taxi_label((const char*)GP(t+41))) *(u8*)GP(t+36)=1;
+    else jamboree_taxi_text[k].text=0;
+  }
 }
 
 static void jamboree_button_icons_install(void){
   if(g_title_id!=0x0100965017338000ull || getenv("SWR_NO_ICON_SWAP")) return;
   static const u8 mg0303_id[]={0x8f,0x7c,0xcc,0xc2,0x48,0xc0,0x32,0x40,0x61,0x84,0x5a,0x2b,0x80,0x47,0x88,0xe0,0x0f,0x9b,0x8d,0xef};
+  static const u8 mg0502_id[]={0x59,0xe9,0xc2,0xd4,0x1e,0xe7,0x1c,0xa3,0xce,0x05,0x32,0x68,0xc6,0xa0,0x8d,0xea,0xd9,0xb8,0x08,0xff};
   for(u32 i=0;i<g_mod->nmods;i++){
     const SwrModInfo* m=&g_mod->mods[i];
     if(!strcmp(m->name,"romfs/nro/NX_Release/mg0303.nro") && !memcmp(m->build_id,mg0303_id,sizeof mg0303_id)) jamboree_mg0303_input=m->base+0x114E4;
+    if(!strcmp(m->name,"romfs/nro/NX_Release/mg0502.nro") && !memcmp(m->build_id,mg0502_id,sizeof mg0502_id)) jamboree_mg0502_base=m->base;
   }
   for(u32 i=0;i<g_mod->nmods;i++){
     const SwrModInfo* m=&g_mod->mods[i];
@@ -816,6 +871,14 @@ static void jamboree_button_icons_install(void){
     *picture=jamboree_picture_hook;
     GuestFn* trigger=&g_disp[(m->base+0x192220-g_code_lo)/4];
     if(*trigger && jamboree_mg0303_input){ jamboree_get_trigger=*trigger; *trigger=jamboree_trigger_hook; }
+    GuestFn* pressed=&g_disp[(m->base+0x1E74C-g_code_lo)/4], *held=&g_disp[(m->base+0x1E54C-g_code_lo)/4];
+    jamboree_load_message_pc=m->base+0x2495FC;
+    GuestFn* message=&g_disp[(jamboree_load_message_pc-g_code_lo)/4];
+    if(*pressed && *held && *message && jamboree_mg0502_base){   /* buttons and controls list together, or neither */
+      jamboree_pad_trigger=*pressed; *pressed=jamboree_pad_trigger_hook;
+      jamboree_pad_hold=*held; *held=jamboree_pad_hold_hook;
+      jamboree_load_message=*message; *message=jamboree_load_message_hook;
+    }
     LOG("prompts: button icons in the layouts follow the pad layout\n");
     return;
   }
